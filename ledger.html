@@ -59,6 +59,8 @@ h1{font-stretch:78%;font-weight:800;font-size:clamp(26px,4.5vw,36px);line-height
 .sum td.big{font:700 28px var(--mono);font-variant-numeric:tabular-nums}
 .sum td.go{color:var(--out)}.sum td.back{color:var(--back)}
 .sum td.pl{font:500 15px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.sum td.big .bt{display:block;margin-top:2px;font:600 11.5px var(--body);letter-spacing:0;color:var(--muted);opacity:.45;white-space:nowrap}
+.sum td.big .bt.on{opacity:1;color:#b48bff}
 .sum tfoot th,.sum tfoot td{border-top:2px solid var(--line)}
 .sumnote{margin:8px 2px 0;color:var(--muted);font-size:14px}.sumnote b{color:var(--warn)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -404,7 +406,9 @@ details[open]{border-left:3px solid var(--accent2);padding-left:12px}
     const sum=a=>a.reduce((n,b)=>n+(+b.pallets||0),0);
     const tr=a=>a.filter(isTruck).length;
     // One row per warehouse: trips from the main warehouse to it, and trips from it back.
-    const row=(label,o,k)=>`<tr><th scope="row">${label}</th><td class="big go">${o.length}</td><td class="big back">${k.length}</td><td class="pl">${sum(o)}</td><td class="pl">${sum(k)}</td></tr>`;
+    // Under each trip count, how many of those trips were the box truck (faint when none, so every row lines up).
+    const bt=a=>{ const n=tr(a); return `<small class="bt${n?" on":""}" title="${n} of these by box truck">🚚 ${n} box truck</small>`; };
+    const row=(label,o,k)=>`<tr><th scope="row">${label}</th><td class="big go">${o.length}${bt(o)}</td><td class="big back">${k.length}${bt(k)}</td><td class="pl">${sum(o)}</td><td class="pl">${sum(k)}</td></tr>`;
     const unread=bols.filter(b=>direction(b)==="other").length, truckTrips=tr(out)+tr(back);
     $("tally").innerHTML=`<table class="sum">
       <thead><tr><th></th><th>Went there<span>from ${esc(MAIN_NAME)}</span></th><th>Came back<span>to ${esc(MAIN_NAME)}</span></th><th>Pallets there</th><th>Pallets back</th></tr></thead>
@@ -478,15 +482,18 @@ details[open]{border-left:3px solid var(--accent2);padding-left:12px}
     const rowsSum=OFF.map(code=>[code,nm(code).split(" · ")[1]||"",out.filter(b=>b.to===code),back.filter(b=>b.from===code)]);
     rowsSum.push(["Total","",out,back]);
     rowsSum.forEach(([code,street,o,k],i)=>{
-      const total=code==="Total"; y+=total?30:34;
-      if(total){ doc.setDrawColor(...INK); doc.setLineWidth(1.2); doc.line(M,y-22,W-M,y-22); }
+      const total=code==="Total"; y+=total?34:38;
+      if(total){ doc.setDrawColor(...INK); doc.setLineWidth(1.2); doc.line(M,y-17,W-M,y-17); }
       doc.setFont("helvetica","bold"); doc.setFontSize(13); doc.setTextColor(...INK); doc.text(code,M,y);
       if(street){ doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(...MUTED); doc.text(street,M+44,y); }
       doc.setFont("helvetica","bold"); doc.setFontSize(18); doc.setTextColor(...(total?INK:GREEN));
       doc.text(String(o.length),300,y+2,{align:"right"}); doc.text(String(k.length),390,y+2,{align:"right"});
+      { const to=o.filter(isTruck).length, tk=k.filter(isTruck).length; doc.setFont("helvetica","normal"); doc.setFontSize(7.5);
+        doc.setTextColor(...(to?[120,60,210]:MUTED)); doc.text(`${to} box truck`,300,y+11,{align:"right"});
+        doc.setTextColor(...(tk?[120,60,210]:MUTED)); doc.text(`${tk} box truck`,390,y+11,{align:"right"}); }
       doc.setFont("helvetica","normal"); doc.setFontSize(11); doc.setTextColor(...INK);
       doc.text(String(sum(o)),478,y,{align:"right"}); doc.text(String(sum(k)),W-M,y,{align:"right"});
-      if(!total){ doc.setDrawColor(...LINE); doc.setLineWidth(.6); doc.line(M,y+12,W-M,y+12); }
+      if(!total){ doc.setDrawColor(...LINE); doc.setLineWidth(.6); doc.line(M,y+17,W-M,y+17); }
     });
     y+=26; doc.setFontSize(10); doc.setFont("helvetica","normal"); doc.setTextColor(...MUTED);
     const trucks=bols.filter(isTruck).length, unplaced=bols.filter(b=>direction(b)==="other").length, noPal=bols.filter(b=>b.pallets==null).length;
