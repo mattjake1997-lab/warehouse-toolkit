@@ -161,7 +161,7 @@ details.lay>.card{margin-top:12px}
     <ol>
       <li><b>Drop the vendor's ASN file</b> in the box (CSV or Excel).</li>
       <li><b>Green pop-up "File is good":</b> nothing to change. Load the file as it is.</li>
-      <li><b>Orange pop-up "Fixed":</b> things like the column order, MAC address format, dates or a missing 00 on a pallet ID were fixed. Click <b>Download fixed file</b> and load that one.</li>
+      <li><b>Orange pop-up "Fixed":</b> things like two rows stuck together on one line, the column order, MAC address format, dates or a missing 00 on a pallet ID were fixed. Click <b>Download fixed file</b> and load that one.</li>
       <li><b>Red pop-up "Needs a person":</b> something it can't fix safely, like pallet IDs that Excel turned into 1.84E+19 (the digits are gone), blank or doubled serial numbers, or a missing column. Get a new file from the vendor, or fix those rows and check it again.</li>
       <li><b>Don't open the file in Excel and save it</b> before loading. Excel cuts the 00 off pallet IDs and turns long numbers into 1.84E+19. If you need to look at it, check it here instead.</li>
     </ol>
@@ -292,12 +292,52 @@ details.lay>.card{margin-top:12px}
     // A missing 10G MAC column is fine (those units don't have one): it's filled with N/A. Any other missing column needs a person.
     missing.forEach(i=>{ if(COLS[i].k==="mac") add(fixed,`Added column ${LET(i)} “${COLS[i].h}”, filled with N/A`); else add(bad,`Column ${LET(i)} “${COLS[i].h}” is missing`,null,"Ask the vendor for a file with this column, or add it and check again."); });
 
-    const body=rows.slice(hi+1), raw=(data.rawRows||[]).slice(hi+1);
+    // Broken lines. Some files lose the line break between two units, so two rows end up on one line
+    // (the first row's last value and the next row's serial get stuck together, like "1GGC54MXD6375J1K5").
+    // Those are split back apart. The opposite, one row broken over two lines, is joined back together.
+    const W=head.length;
+    let body=rows.slice(hi+1), raw=(data.rawRows||[]).slice(hi+1);
+    if(data.kind==="csv"){
+      const revs=new Map(); body.forEach(r=>{ if(r.length===W){ const v=String(r[W-1]).trim(); revs.set(v,(revs.get(v)||0)+1); } });
+      const commonLast=[...revs.entries()].sort((a,b)=>b[1]-a[1]).map(e=>e[0]).find(v=>v!=="")||"";
+      const kitAt=map[15], serAt=map[0];   // where the Kit Serial and Part Serial sit in this file
+      const fixedRows=[]; let split=0, joined=0, cantSplit=[];
+      for(let i=0;i<body.length;i++){
+        let r=body[i];
+        if(r.length<W&&r.length>1&&i+1<body.length&&r.length+body[i+1].length-1===W){
+          r=[...r.slice(0,-1),r[r.length-1]+body[i+1][0],...body[i+1].slice(1)]; i++; joined++;
+        }
+        if(r.length>W&&(r.length-1)%(W-1)===0){
+          const parts=[]; let rest=r, ok=true;
+          while(rest.length>W){
+            const stuck=String(rest[W-1]), next=rest.slice(W);          // next = the second row, minus its first value
+            // Its first value (the serial) is found from that row's Kit Serial (same as the serial on these files),
+            // or from what the last column usually holds (like "1").
+            const kit=kitAt>=1?String(next[kitAt-1]??""):"";
+            let a=null,b=null;
+            if(serAt===0&&kit&&stuck.endsWith(kit)&&stuck.length>kit.length){ a=stuck.slice(0,stuck.length-kit.length); b=kit; }
+            else if(commonLast&&stuck.startsWith(commonLast)&&stuck.length>commonLast.length){ a=commonLast; b=stuck.slice(commonLast.length); }
+            if(a===null){ ok=false; break; }
+            if(commonLast&&a!==commonLast) add(bad,`After splitting a stuck-together line, the last column reads “${a}” instead of “${commonLast}”`,hi+2+i,"Check that row in the vendor's file.");
+            parts.push([...rest.slice(0,W-1),a]); rest=[b,...next];
+          }
+          if(ok){ parts.push(rest); fixedRows.push(...parts); split+=parts.length-1; continue; }
+          cantSplit.push(hi+2+i);
+        }
+        fixedRows.push(r);
+      }
+      if(split) add(fixed,`Split ${split} row${split>1?"s":""} back apart: ${split>1?"each was":"it was"} stuck onto the row before (a missing line break), so ${split>1?"they'd":"it'd"} have been lost`);
+      if(joined) add(fixed,`Joined ${joined} row${joined>1?"s":""} that ${joined>1?"were":"was"} broken over two lines`);
+      if(cantSplit.length) cantSplit.forEach(l=>add(bad,"Line has more values than there are columns, and it couldn't be split safely",l,"Two rows are probably stuck together. Open the file in Notepad, put a line break where the second row starts, and check it again."));
+      body=fixedRows;
+    }
+    // Any row that still has more values than columns (Excel files, or a split that wasn't possible) is flagged.
+    body.forEach((r,ri)=>{ if(r.length>W&&r.slice(W).some(v=>String(v).trim()!=="")&&data.kind!=="csv") add(bad,"Row has more values than there are columns",hi+2+ri); });
     const out=[], marks=[];   // marks[r][c] = "chg" | "err"
     let blanks=0;
     body.forEach((r,ri)=>{
       if(r.every(v=>String(v).trim()==="")){ blanks++; return; }
-      const line=hi+2+ri;   // row number in the original file
+      const line=hi+2+ri;   // row number (counting rows that were split apart)
       const o=[], mk=[];
       COLS.forEach((c,ci)=>{
         const j=map[ci], orig=j>=0?String(r[j]??""):"";

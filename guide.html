@@ -236,7 +236,7 @@ try{var B=window.TK&&TK.brand&&TK.brand.banner;if(B){var e=document.getElementBy
      steps:[
       "Open the <b>ASN Check</b> tab and drop the vendor's ASN file in the box (CSV or Excel).",
       "<b>Green pop-up, File is good:</b> nothing to change. Load the file as it is.",
-      "<b>Orange pop-up, Fixed:</b> it fixed things like the column order or names, missing 10G MAC columns (filled with N/A), MAC address format, Ship Date format, or the 00 missing from the start of a Pallet or Package ID. Click <b>Download fixed file</b> and load that file instead.",
+      "<b>Orange pop-up, Fixed:</b> it fixed things like two rows stuck together on one line (a missing line break), the column order or names, missing 10G MAC columns (filled with N/A), MAC address format, Ship Date format, or the 00 missing from the start of a Pallet or Package ID. Click <b>Download fixed file</b> and load that file instead.",
       "<b>Red pop-up, Needs a person:</b> something it can't fix safely. The list under <b>Needs a person</b> says what and which rows: for example IDs Excel turned into 1.84E+19 (the digits are gone), a blank or doubled serial, a wrong check digit, or a missing column. Ask the vendor for a new file, or fix those rows and check it again.",
       "The table at the bottom shows the first rows the way they'll be loaded: green cells were changed, red cells still need fixing."],
      out:["A pop-up saying the file is good, fixed, or needs a person.","A fixed CSV file (same name with _fixed) ready for the ASN loader."],
