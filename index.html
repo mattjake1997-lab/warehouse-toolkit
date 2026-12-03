@@ -14,9 +14,11 @@
 html,body{height:100%;margin:0}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{background:var(--bg);color:var(--ink);font:15px/1.4 var(--body);display:flex;flex-direction:column;min-height:0}
-header{background:var(--panel);border-bottom:1px solid var(--line);padding:0 16px;display:flex;align-items:stretch;gap:18px;flex-wrap:wrap}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:0 16px;display:flex;align-items:stretch;gap:12px;flex-wrap:wrap}
 .brand{font-weight:700;font-size:17px;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;padding:10px 0;white-space:nowrap}
 .brand img{height:32px;width:auto;display:block}
+/* On narrower screens the logo alone stands for the name, so every tab fits. */
+@media (max-width:1440px){.brand.has-logo #brandName{display:none}}
 .brand i{display:inline-block;width:9px;height:9px;background:var(--accent);border-radius:50%;box-shadow:0 0 10px var(--accent)}
 .data{position:relative;display:flex;align-items:center;margin-left:auto}
 .data>button{font:600 13px var(--body);color:var(--muted);background:#0e130e;border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer;white-space:nowrap}
@@ -35,7 +37,7 @@ header{background:var(--panel);border-bottom:1px solid var(--line);padding:0 16p
 .banner button{font:600 13px var(--body);background:#e8b84b;color:#1a1205;border:0;border-radius:7px;padding:7px 12px;cursor:pointer}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:30;max-width:90vw}
 nav{display:flex;gap:2px;overflow-x:auto;min-width:0;flex:1}
-nav button{font:600 14px var(--body);color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;padding:12px 12px 10px;cursor:pointer;white-space:nowrap}
+nav button{font:600 13.5px var(--body);color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;padding:12px 9px 10px;cursor:pointer;white-space:nowrap}
 nav button:hover{color:var(--ink)}
 nav button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent-light)}
 nav button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
@@ -50,6 +52,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     <button role="tab" data-tab="truck-load" data-src="truck.html">Truck Load Builder</button>
     <button role="tab" data-tab="renamer" data-src="renamer.html">MFN Renamer</button>
     <button role="tab" data-tab="serial-finder" data-src="serial.html">Serial Finder</button>
+    <button role="tab" data-tab="asn-check" data-src="asn.html">ASN Check</button>
     <button role="tab" data-tab="dock-to-stock" data-src="d2s.html">Dock to Stock</button>
     <button role="tab" data-tab="priority" data-src="prio.html">Dock Priority</button>
     <button role="tab" data-tab="bol-tracker" data-src="ledger.html">BOL Tracker</button>
@@ -160,7 +163,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
   R.ready.then(()=>{
     const st=R.settings();
     if(st.brand&&st.brand.title)$("brandName").textContent=st.brand.title;
-    if(st.brand&&st.brand.logo){const img=document.createElement("img");img.src=st.brand.logo;img.alt="";$("brand").replaceChild(img,$("brand").querySelector("i"))}
+    if(st.brand&&st.brand.logo){const img=document.createElement("img");img.src=st.brand.logo;img.alt="";$("brand").replaceChild(img,$("brand").querySelector("i"));$("brand").classList.add("has-logo")}
     if(!st.app)$("noSettings").hidden=false;
     if(!st.app)$("setHelp").textContent="No company settings imported yet, so sites, addresses, carriers, names and part weights are blank. Import the settings file once.";
     let start=location.hash.slice(1);   // a link to a specific tab (#dock-to-stock) opens it; otherwise Pallet Audit

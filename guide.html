@@ -55,7 +55,7 @@ h1{font-size:clamp(28px,5vw,38px);font-weight:800;letter-spacing:-.02em;line-hei
 .basics h2{font-size:16px;margin:0}
 .basics ul{margin:0;padding-left:20px;display:grid;gap:6px;color:var(--ink)}
 .jump{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
-.jump a{flex:0 1 calc(25% - 8px);min-width:220px;display:grid;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--ink);text-decoration:none}
+.jump a{flex:0 1 calc(25% - 8px);min-width:190px;display:grid;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--ink);text-decoration:none}
 .jump a:hover,.jump a:focus-visible{border-color:var(--accent);outline:none}
 .jump b{font-size:15px}
 .jump span{color:var(--muted);font-size:13px}
@@ -230,6 +230,17 @@ try{var B=window.TK&&TK.brand&&TK.brand.banner;if(B){var e=document.getElementBy
       "Click <b>Copy all serials</b> to paste them somewhere, or <b>Download Excel</b> for the list with the page each one is on."],
      out:["How many serials were found against how many there should be.","An Excel list of the serials with the page each is on."],
      trouble:["<b>Nothing found:</b> check the first characters in <b>Starts with</b>, and click a page to see what the serials look like.","<b>Handwritten serials</b> are hard to read; add those by hand."]},
+    {id:"asn-check",tab:"asn-check",name:"ASN Check",when:"Before loading a vendor ASN file",
+     purpose:"Checks a vendor's ASN file before it goes into the ASN loader: row 1 has to be the 18 column names A–R in the right order, with every value in the right format. Says File is good, fixes what it safely can, or tells you what needs a person.",
+     files:[],
+     steps:[
+      "Open the <b>ASN Check</b> tab and drop the vendor's ASN file in the box (CSV or Excel).",
+      "<b>Green pop-up, File is good:</b> nothing to change. Load the file as it is.",
+      "<b>Orange pop-up, Fixed:</b> it fixed things like the column order or names, missing 10G MAC columns (filled with N/A), MAC address format, Ship Date format, or the 00 missing from the start of a Pallet or Package ID. Click <b>Download fixed file</b> and load that file instead.",
+      "<b>Red pop-up, Needs a person:</b> something it can't fix safely. The list under <b>Needs a person</b> says what and which rows: for example IDs Excel turned into 1.84E+19 (the digits are gone), a blank or doubled serial, a wrong check digit, or a missing column. Ask the vendor for a new file, or fix those rows and check it again.",
+      "The table at the bottom shows the first rows the way they'll be loaded: green cells were changed, red cells still need fixing."],
+     out:["A pop-up saying the file is good, fixed, or needs a person.","A fixed CSV file (same name with _fixed) ready for the ASN loader."],
+     trouble:["<b>Don't open an ASN file in Excel and save it</b> before loading: Excel cuts the 00 off pallet IDs and turns long numbers into 1.84E+19. Check it here instead.","<b>A new vendor's column names:</b> most are matched automatically (like Serial Number → Part Serial Number, SSCC → Pallet ID). If one isn't, it shows as a missing column; tell Matt the vendor's name for it."]},
     {id:"dock-to-stock",tab:"dock-to-stock",name:"Dock to Stock",when:"Daily, each morning",
      purpose:"Shows what share of the pallets on the receiving dock were put away within 24 hours, day by day, against the 98% goal.",
      files:[],

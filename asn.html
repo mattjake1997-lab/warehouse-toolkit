@@ -1,0 +1,428 @@
+<!DOCTYPE html><html lang="en"><head><script>/* Opened as a tab of the Warehouse Toolkit. Saving data and downloading files go through the toolkit page
+   (runtime.js), so every tab uses the same saved data. toolkitUse(name) gets that from the page. */
+if(window.parent===window){location.replace("index.html");}
+/* Company details (sites, addresses, names, weights...) come from the settings file imported on the toolkit page. */
+window.TK=(function(){try{return window.parent.toolkitRuntime.settings()||{}}catch(e){return {}}})();
+(function(){var inTab=window.parent!==window, top=null;
+try{if(inTab&&window.parent.claude&&window.parent.claude.use)top=window.parent.claude}catch(e){}
+window.toolkitSave=function(filename,data){return new Promise(function(res,rej){
+  var id=Math.random().toString(36).slice(2);
+  function h(e){var d=e.data;if(e.source===window.parent&&d&&d.type==="toolkit-saved"&&d.id===id){removeEventListener("message",h);d.ok?res({status:d.status||"saved"}):rej({code:d.code||"unavailable",message:d.message||""})}}
+  addEventListener("message",h);window.parent.postMessage({type:"toolkit-save",id:id,filename:filename,data:data},(location.origin&&location.origin!=="null")?location.origin:"*");});};
+window.toolkitUse=function(name){
+  if(inTab&&name==="downloads") return Promise.resolve({save:function(o){return window.toolkitSave(o.filename,o.data)}});
+  var c=top||(window.claude&&window.claude.use?window.claude:null);
+  if(!c)return Promise.resolve(null);
+  var p=Promise.resolve(c.use(name)).catch(function(){return null});
+  return (name==="db"&&c===top)?p.then(function(db){return db?wrapDb(db):db}):p;
+};
+/* The database belongs to the toolkit page, and it only accepts plain objects made on that page. Objects built in this tab
+   come from a different window, so every body, query value and option is copied over to the toolkit page before it is sent. */
+function tp(v){if(v===null||v===undefined||typeof v!=="object")return v;try{return window.parent.JSON.parse(JSON.stringify(v))}catch(e){return v}}
+function wrapQuery(q){return {where:function(f,op,v){return wrapQuery(q.where(f,op,tp(v)))},orderBy:function(f,d){return wrapQuery(q.orderBy(f,d))},limit:function(n){return wrapQuery(q.limit(n))},
+  get:function(){return q.get()},onSnapshot:function(n,e){return q.onSnapshot(n,e)}}}
+function wrapDoc(d){return {id:d.id,path:d.path,get:function(){return d.get()},set:function(x){return d.set(tp(x))},update:function(x){return d.update(tp(x))},
+  delete:function(){return d["delete"]()},acquire:function(o){return d.acquire(tp(o))},onSnapshot:function(n,e){return d.onSnapshot(n,e)},collection:function(p){return wrapColl(d.collection(p))}}}
+function wrapColl(c){var w=wrapQuery(c);w.path=c.path;w.doc=function(id){return wrapDoc(id===undefined?c.doc():c.doc(id))};w.add=function(x){return c.add(tp(x)).then(wrapDoc)};return w}
+function wrapDb(db){return {doc:function(p){return wrapDoc(db.doc(p))},collection:function(p){return wrapColl(db.collection(p))}}}
+try{var t=window.parent.document.documentElement.getAttribute("data-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}})();</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}details.howto{border-top:1px solid var(--line);padding-top:18px;margin-top:12px}
+details.howto summary{cursor:pointer;font-weight:600;font-size:15px;color:var(--ink);list-style:none;display:inline-flex;gap:6px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+details.howto summary::before{content:"▸";font-size:11px}
+details[open].howto summary::before{content:"▾"}
+details.howto ol{margin:14px 0 12px;padding-left:22px;display:flex;flex-direction:column;gap:8px;max-width:88ch;font-size:14.5px}
+details.howto .more{color:var(--muted);font-size:13.5px;display:flex;flex-direction:column;gap:6px;max-width:88ch}
+details.howto .more b{color:var(--ink)}
+</style><!--toolkit-theme--><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap"><style>/* Toolkit theme. The :not(#id) raises this above the page's own light and dark settings. */
+html:root:not(#toolkit-theme){--bg:#000000;--panel:#0a0d0a;--ink:#eef2ee;--muted:#94a294;--line:#1a231a;--accent:#00c800;--display:"Inter",system-ui,sans-serif;--body:"Inter",system-ui,sans-serif;--mono:"IBM Plex Mono","Courier New",monospace;color-scheme:dark;--accent-ink:#001a00;--steel:#29e029;--ok:#3dba78;--ok-bg:#0a1f14;--warn:#e8b84b;--warn-bg:#1a1205;--bad:#f06060;--bad-bg:#1a0808;}
+body{background:var(--bg);color:var(--ink)}
+h1,h2,h3{font-stretch:normal!important;letter-spacing:-.01em}
+h1 mark{background:none!important;color:var(--accent)}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:#242f24;border-radius:3px}::-webkit-scrollbar-track{background:transparent}</style><!--/toolkit-theme--><!--toolkit-accent--><style>/* Purple marks secondary details (how-to sections, links, focus, selection). Green stays the main action color. */
+:root{--accent2:#964dff;--accent2-light:#b48bff}
+::selection{background:rgba(150,77,255,.45);color:#fff}
+:focus-visible{outline-color:var(--accent2-light)!important}
+:is(p,li,td,span) > a:not([class]){color:var(--accent2-light)}
+details>summary{color:var(--accent2-light)}
+details>summary::marker{color:var(--accent2)}
+details[open]{border-left:3px solid var(--accent2);padding-left:12px}
+
+</style><!--/toolkit-accent-->
+
+<title>ASN File Check</title>
+<style>
+/* Layout: one drop box, four number tiles, then what was fixed / what needs a person, then a preview of columns A–R. */
+:root{
+  --bg:#eef0f2; --panel:#ffffff; --ink:#1b2128; --muted:#5d6874; --line:#d3d8de;
+  --accent:#00c800; --accent-ink:#001a00;
+  --ok:#1f7a4d; --ok-bg:#e1f2e8; --warn:#9a6200; --warn-bg:#fbefd2; --bad:#b3261e; --bad-bg:#fbe3e1;
+  --display:"Inter",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+html:root:not(#toolkit-theme){--ok:#4ade80;--ok-bg:#0d2a17;--warn:#fbbf24;--warn-bg:#2e2307;--bad:#ff8a80;--bad-bg:#3a1513}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 16px 48px;display:grid;gap:18px}
+header{display:grid;gap:6px}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(28px,5vw,38px);line-height:1.05;margin:0}
+.sub{color:var(--muted);margin:0;max-width:72ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:12px;min-width:0}
+.card h2{margin:0;font-size:17px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:30px 16px;display:grid;justify-items:center;gap:6px;text-align:center;cursor:pointer;background:var(--panel);transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--accent)}
+.drop.over{background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
+.drop strong{font-size:19px}
+.drop span{color:var(--muted);font-size:13.5px}
+.drop:focus-visible,.btn:focus-visible{outline:2px solid var(--accent2,#964dff);outline-offset:2px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 12px;display:grid;gap:2px;text-align:center}
+.tile b{font:700 28px var(--mono);font-variant-numeric:tabular-nums;line-height:1.1}
+.tile span{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.list li{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px}
+.list li small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
+.list.fixed li{border-left-color:var(--ok)}
+.list.bad li{border-left-color:var(--bad)}
+.list.warn li{border-left-color:var(--warn)}
+.none{color:var(--muted);font-size:14px;margin:0}
+.btn{font:600 14px var(--body);border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;padding:9px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:700;border-radius:999px;padding:5px 13px}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--ok);background:var(--ok-bg)} .pill.warn{color:var(--warn);background:var(--warn-bg)} .pill.bad{color:var(--bad);background:var(--bad-bg)}
+.pill.idle{color:var(--muted);background:color-mix(in srgb,var(--muted) 14%,transparent)}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:10px;max-height:340px}
+table{border-collapse:collapse;font-size:12.5px;min-width:100%}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+thead th{position:sticky;top:0;background:var(--panel);font-size:11.5px;color:var(--muted);z-index:1}
+thead th b{display:block;color:var(--ink);font:700 12px var(--mono)}
+td{font-family:var(--mono)}
+td.chg{background:color-mix(in srgb,var(--ok) 16%,transparent)}
+td.err{background:color-mix(in srgb,var(--bad) 18%,transparent)}
+.layout{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.layout div{border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-size:12px;line-height:1.3}
+.layout b{font:700 12px var(--mono);color:var(--muted);margin-right:4px}
+details.howto summary,details.lay summary{cursor:pointer;font-weight:600;font-size:15px;list-style:none;display:inline-flex;gap:6px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+details.howto summary::before,details.lay summary::before{content:"▸";font-size:11px}
+details[open].howto summary::before,details[open].lay summary::before{content:"▾"}
+details.howto ol{margin:14px 0 12px;padding-left:22px;display:flex;flex-direction:column;gap:8px;max-width:88ch;font-size:14.5px}
+details.lay>.card{margin-top:12px}
+/* The pop-up */
+.pop{position:fixed;inset:0;background:rgb(0 0 0 / .65);display:grid;place-items:center;z-index:40;padding:16px}
+.pop-in{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px 26px 22px;max-width:440px;width:100%;display:grid;gap:12px;justify-items:center;text-align:center}
+.pop-icon{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;font-size:38px;font-weight:800}
+.pop-icon.ok{background:var(--ok-bg);color:var(--ok)} .pop-icon.warn{background:var(--warn-bg);color:var(--warn)} .pop-icon.bad{background:var(--bad-bg);color:var(--bad)}
+.pop h3{margin:0;font-size:22px}
+.pop p{margin:0;color:var(--muted);font-size:14.5px;max-width:36ch}
+.pop .acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:50}
+@media (max-width:760px){.two{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(2,1fr)}.layout{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head><body>
+<div class="wrap">
+  <header>
+    <h1>ASN File Check</h1>
+    <p class="sub">Drop in a vendor's ASN file before it goes into the ASN loader. If it's already right, you'll get <b>File is good</b>. If not, it fixes what it can, tells you what still needs a person, and gives you the fixed file to load.</p>
+  </header>
+
+  <label class="drop" id="drop" tabindex="0">
+    <strong>Drop the ASN file here</strong>
+    <span>or click to choose · CSV or Excel (.csv, .xlsx, .xls)</span>
+    <input id="picker" type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" hidden>
+  </label>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="bar">
+    <span class="pill idle" id="status">Waiting for a file</span>
+    <button class="btn primary" id="dl" disabled>Download fixed file</button>
+  </div>
+
+  <div class="two" id="lists" hidden>
+    <section class="card"><h2>Fixed for you</h2><ul class="list fixed" id="fixed"></ul></section>
+    <section class="card"><h2>Needs a person</h2><ul class="list bad" id="bad"></ul></section>
+  </div>
+
+  <section class="card" id="prevCard" hidden>
+    <h2>First rows, as they'll be loaded</h2>
+    <p class="none">Green cells were changed. Red cells still need fixing.</p>
+    <div class="tbl" id="prev"></div>
+  </section>
+
+  <details class="lay">
+    <summary>The layout every file has to have (row 1, columns A–R)</summary>
+    <div class="card"><div class="layout" id="layout"></div></div>
+  </details>
+
+  <details class="howto">
+    <summary>How to use this</summary>
+    <ol>
+      <li><b>Drop the vendor's ASN file</b> in the box (CSV or Excel).</li>
+      <li><b>Green pop-up "File is good":</b> nothing to change. Load the file as it is.</li>
+      <li><b>Orange pop-up "Fixed":</b> things like the column order, MAC address format, dates or a missing 00 on a pallet ID were fixed. Click <b>Download fixed file</b> and load that one.</li>
+      <li><b>Red pop-up "Needs a person":</b> something it can't fix safely, like pallet IDs that Excel turned into 1.84E+19 (the digits are gone), blank or doubled serial numbers, or a missing column. Get a new file from the vendor, or fix those rows and check it again.</li>
+      <li><b>Don't open the file in Excel and save it</b> before loading. Excel cuts the 00 off pallet IDs and turns long numbers into 1.84E+19. If you need to look at it, check it here instead.</li>
+    </ol>
+  </details>
+</div>
+<div class="pop" id="pop" hidden role="dialog" aria-modal="true" aria-labelledby="popT">
+  <div class="pop-in">
+    <div class="pop-icon" id="popI">✓</div>
+    <h3 id="popT">File is good</h3>
+    <p id="popP"></p>
+    <div class="acts" id="popA"></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  function toast(m){const t=$("toast");t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,3200)}
+  let downloads=null; try{ toolkitUse("downloads").then(d=>{downloads=d}).catch(()=>{}); }catch(e){}
+
+  // ---------- the layout (row 1, A–R) ----------
+  // Each column: its header, other names vendors use for it (lower case, letters and digits only), and its kind.
+  const COLS=[
+    {h:"Part Serial Number", alt:["serialnumber","serial","sn","unitserial","unitserialnumber","partserial","serialno"], k:"serial"},
+    {h:"Description", alt:["desc","itemdescription","partdescription","productdescription"], k:"text"},
+    {h:"Part Number", alt:["partno","item","itemnumber","model","modelnumber","sku","vendorpartnumber"], k:"text"},
+    {h:"Ship Date", alt:["shippeddate","shipdt","dateshipped","date"], k:"date"},
+    {h:"Customer PO", alt:["custpo","customerponumber","customerpurchaseorder"], k:"text"},
+    {h:"Customer Name", alt:["customer","custname","shipto","shiptoname"], k:"text"},
+    {h:"Pallet ID", alt:["pallet","palletsscc","sscc","palletlpn","palletnumber","palletlabel","lpn"], k:"sscc"},
+    {h:"MAC Address 2.5G (Right Ethernet)", alt:["mac25gright","mac25grightethernet","macaddress25gright"], k:"mac"},
+    {h:"MAC Address 2.5G (Left Ethernet)", alt:["mac25gleft","mac25gleftethernet","macaddress25gleft"], k:"mac"},
+    {h:"MAC Address 10G (Left Ethernet)", alt:["mac10gleft","mac10gleftethernet","macaddress10gleft"], k:"mac"},
+    {h:"MAC Address 10G (Right Ethernet)", alt:["mac10gright","mac10grightethernet","macaddress10gright"], k:"mac"},
+    {h:"Order Number", alt:["order","orderno","salesorder","salesordernumber","so","sonumber"], k:"text"},
+    {h:"PO Number", alt:["po","pono","purchaseorder","purchaseordernumber"], k:"text"},
+    {h:"PO Line Number", alt:["poline","polineno","line","linenumber"], k:"line"},
+    {h:"Package ID", alt:["package","packagesscc","carton","cartonid","cartonsscc","boxid","box","caseid"], k:"sscc"},
+    {h:"Kit Serial Number", alt:["kitserial","kitsn","kitserialno"], k:"kit"},
+    {h:"Metronet Part Number", alt:["metronetpart","metronetpartno","mepartnumber","customerpartnumber","metronetitem"], k:"text"},
+    {h:"Revision", alt:["rev","revisionlevel","version"], k:"text"}
+  ];
+  const LET=i=>String.fromCharCode(65+i);
+  const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  $("layout").innerHTML=COLS.map((c,i)=>`<div><b>${LET(i)}</b>${esc(c.h)}</div>`).join("");
+
+  // ---------- reading the file ----------
+  // CSV is read by hand so nothing is changed on the way in (Excel's reader would drop leading zeros).
+  function parseCSV(text){
+    const rows=[]; let row=[], f="", q=false, i=0;
+    while(i<text.length){
+      const c=text[i];
+      if(q){ if(c==='"'){ if(text[i+1]==='"'){f+='"';i+=2;continue} q=false; i++; continue } f+=c; i++; continue }
+      if(c==='"'){ q=true; i++; continue }
+      if(c===','){ row.push(f); f=""; i++; continue }
+      if(c==='\r'||c==='\n'){ row.push(f); rows.push(row); row=[]; f=""; if(c==='\r'&&text[i+1]==='\n') i++; i++; continue }
+      f+=c; i++;
+    }
+    if(f!==""||row.length){ row.push(f); rows.push(row); }
+    return rows;
+  }
+  async function readFile(file){
+    const name=file.name, isX=/\.xlsx?$/i.test(name);
+    if(isX){
+      if(!window.XLSX) throw new Error("The Excel reader didn't load. Check your connection, or save the file as CSV.");
+      const wb=XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:"array",cellDates:false,raw:false});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      // Formatted text, the way Excel shows it, so a damaged ID looks damaged (1.84351E+19) instead of looking fine.
+      const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:"",blankrows:true});
+      // Excel dates come back as text in the cell's own format; real date numbers are also kept for the date column.
+      const rawRows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:"",blankrows:true});
+      return {kind:"excel",rows:rows.map(r=>r.map(v=>String(v))),rawRows,crlf:true,bom:false};
+    }
+    let text=await file.text(); const bom=text.charCodeAt(0)===0xFEFF; if(bom) text=text.slice(1);
+    const crlf=/\r\n/.test(text)||!/\n/.test(text), lf=/[^\r]\n/.test(text);
+    return {kind:"csv",rows:parseCSV(text),crlf:crlf&&!lf,bom,trailingNewline:/\r?\n$/.test(text)};
+  }
+
+  // ---------- checks ----------
+  const SCI=/^[+-]?\d+(\.\d+)?E[+-]?\d+$/i;
+  function gs1ok(d){ const b=d.slice(0,-1); let t=0; for(let i=0;i<b.length;i++) t+=(+b[b.length-1-i])*(i%2===0?3:1); return (10-t%10)%10===+d.slice(-1); }
+  function fmtDate(y,m,d){ return `${m}/${d}/${y}`; }
+  function fixDate(v,raw){
+    const s=v.trim(); let m;
+    if(/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s)){ const [a,b,c]=s.split("/").map(Number); return fmtDate(c,a,b); }
+    if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?$/))) return fmtDate(+m[1],+m[2],+m[3]);
+    if((m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/))) return fmtDate(2000+(+m[3]),+m[1],+m[2]);
+    if((m=s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/))) return fmtDate(+m[3],+m[1],+m[2]);
+    if((m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+\d/))) return fmtDate(+m[3],+m[1],+m[2]);
+    const n=typeof raw==="number"?raw:(/^\d{5}(\.\d+)?$/.test(s)?+s:null);
+    if(n&&n>30000&&n<80000){ const d=new Date(Math.round((n-25569)*864e5)); return fmtDate(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate()); }
+    const t=Date.parse(s); if(!isNaN(t)&&/[a-z]/i.test(s)){ const d=new Date(t); return fmtDate(d.getFullYear(),d.getMonth()+1,d.getDate()); }
+    return null;
+  }
+
+  function check(file,data){
+    const fixed=[], bad=[], add=(list,msg,rows,detail)=>{ const o=list.find(x=>x.msg===msg); if(o){ if(rows!=null) o.rows.push(rows); return; } list.push({msg,rows:rows==null?[]:[rows],detail}); };
+    let rows=data.rows;
+    // Header row: normally row 1, but some files have a title or blank rows above it.
+    let hi=0, best=-1;
+    for(let r=0;r<Math.min(10,rows.length);r++){
+      const sc=rows[r].filter(c=>COLS.some(k=>norm(k.h)===norm(c)||k.alt.includes(norm(c)))).length;
+      if(sc>best){ best=sc; hi=r; }
+    }
+    if(best<3) return {fatal:"This doesn't look like an ASN file: no row has the column names (Part Serial Number, Pallet ID, …). Check you picked the right file."};
+    if(hi>0) add(fixed,`Removed ${hi} row${hi>1?"s":""} above the column names, so the column names are in row 1`);
+    const head=rows[hi].map(c=>String(c).trim());
+    // Match each A–R column to a column in the file: exact name first, then other names vendors use.
+    const used=new Set(), map=COLS.map(c=>{
+      let j=head.findIndex((h,i)=>!used.has(i)&&h===c.h);
+      if(j<0) j=head.findIndex((h,i)=>!used.has(i)&&norm(h)===norm(c.h));
+      if(j<0) j=head.findIndex((h,i)=>!used.has(i)&&c.alt.includes(norm(h)));
+      if(j>=0) used.add(j); return j;
+    });
+    const exactHead=head.length===COLS.length&&COLS.every((c,i)=>head[i]===c.h);
+    if(!exactHead){
+      const renamed=COLS.filter((c,i)=>map[i]>=0&&head[map[i]]!==c.h).map((c,i)=>`“${head[map[COLS.indexOf(c)]]}” → ${c.h}`);
+      const moved=COLS.some((c,i)=>map[i]>=0&&map[i]!==i);
+      if(renamed.length) add(fixed,`Renamed ${renamed.length} column${renamed.length>1?"s":""} to the right name`,null,renamed.join(" · "));
+      if(moved) add(fixed,"Put the columns in the right order (A–R)");
+      const extra=head.map((h,i)=>[h,i]).filter(([h,i])=>!used.has(i)&&String(h).trim()!=="");
+      if(extra.length) add(fixed,`Took out ${extra.length} extra column${extra.length>1?"s":""} that ${extra.length>1?"aren't":"isn't"} in the layout`,null,extra.map(e=>`${LET(e[1])}: ${e[0]}`).join(" · "));
+    }
+    const missing=COLS.map((c,i)=>map[i]<0?i:-1).filter(i=>i>=0);
+    // A missing 10G MAC column is fine (those units don't have one): it's filled with N/A. Any other missing column needs a person.
+    missing.forEach(i=>{ if(COLS[i].k==="mac") add(fixed,`Added column ${LET(i)} “${COLS[i].h}”, filled with N/A`); else add(bad,`Column ${LET(i)} “${COLS[i].h}” is missing`,null,"Ask the vendor for a file with this column, or add it and check again."); });
+
+    const body=rows.slice(hi+1), raw=(data.rawRows||[]).slice(hi+1);
+    const out=[], marks=[];   // marks[r][c] = "chg" | "err"
+    let blanks=0;
+    body.forEach((r,ri)=>{
+      if(r.every(v=>String(v).trim()==="")){ blanks++; return; }
+      const line=hi+2+ri;   // row number in the original file
+      const o=[], mk=[];
+      COLS.forEach((c,ci)=>{
+        const j=map[ci], orig=j>=0?String(r[j]??""):"";
+        let v=orig.trim(); const rawV=j>=0&&raw[ri]?raw[ri][j]:undefined;
+        if(v!==orig&&orig!==""){ add(fixed,"Took off extra spaces before or after values",line); mk[ci]="chg"; }
+        if(SCI.test(v)&&c.k!=="date"){ add(bad,`${c.h}: Excel turned the number into ${v.replace(/^(.{0,12}).*$/,"$1")}… so the real digits are gone`,line,"Get the file again from the vendor and don't open it in Excel before checking it here."); mk[ci]="err"; o.push(v); return; }
+        if(c.k==="serial"){
+          if(!v){ add(bad,"Part Serial Number is blank",line); mk[ci]="err"; }
+        }else if(c.k==="kit"){
+          if(!v){ const s=(map[0]>=0?String(r[map[0]]??"").trim():""); if(s){ v=s; mk[ci]="chg"; add(fixed,"Kit Serial Number was blank: filled in with the Part Serial Number",line); } }
+        }else if(c.k==="sscc"){
+          let d=v.replace(/^\(00\)/,"00").replace(/[\s()-]/g,"");
+          if(!d){ add(bad,`${c.h} is blank`,line); mk[ci]="err"; }
+          else if(!/^\d+$/.test(d)){ add(bad,`${c.h} has letters or symbols in it`,line); mk[ci]="err"; }
+          else{
+            if(d.length===18){ d="00"+d; add(fixed,`${c.h}: put back the 00 at the start (Excel drops it)`,line); }
+            else if(d.length===19&&d[0]==="0"){ d="0"+d; add(fixed,`${c.h}: put back a missing 0 at the start`,line); }
+            if(d.length!==20) { add(bad,`${c.h} should be 20 digits (00 + 18)`,line); mk[ci]="err"; }
+            else if(!gs1ok(d.slice(2))){ add(bad,`${c.h}: check digit is wrong, so a digit is off`,line,"The last digit is worked out from the others; this one doesn't match. Check it against the label."); mk[ci]="err"; }
+            if(d!==v&&mk[ci]!=="err") mk[ci]="chg";
+            v=d;
+          }
+        }else if(c.k==="mac"&&j<0){
+          // whole column was missing: filled with N/A below (already listed above)
+        }else if(c.k==="mac"){
+          if(!v||/^(n\/?a|none|-)$/i.test(v)){ if(v!=="N/A"){ v="N/A"; mk[ci]="chg"; add(fixed,"MAC address blank or written differently: set to N/A",line); } }
+          else{
+            const h=v.replace(/[:.\-\s]/g,"").toLowerCase();
+            if(!/^[0-9a-f]{12}$/.test(h)){ add(bad,`${c.h} isn't a MAC address (12 letters/numbers 0-9, a-f)`,line); mk[ci]="err"; }
+            else if(h!==v){ v=h; mk[ci]="chg"; add(fixed,"MAC addresses: took out : or - and made them lower case, like f4b49edfeac0",line); }
+          }
+        }else if(c.k==="date"){
+          if(!v){ add(bad,"Ship Date is blank",line); mk[ci]="err"; }
+          else{ const f=fixDate(v,rawV); if(!f){ add(bad,`Ship Date “${v}” isn't a date it understands`,line); mk[ci]="err"; } else if(f!==v){ v=f; mk[ci]="chg"; add(fixed,"Ship Date written as month/day/year, like 12/2/2026",line); } }
+        }else if(c.k==="line"){
+          // Blank is allowed here.
+        }else{
+          if(!v&&j>=0&&["Description","Part Number","Customer PO","Customer Name","PO Number","Metronet Part Number"].includes(c.h)){ add(bad,`${c.h} is blank`,line); mk[ci]="err"; }
+        }
+        if(j<0&&c.k==="mac"){ v="N/A"; mk[ci]="chg"; }
+        o.push(v);
+      });
+      out.push({line,o}); marks.push(mk);
+    });
+    if(blanks) add(fixed,`Took out ${blanks} empty row${blanks>1?"s":""}`);
+    if(!out.length) return {fatal:"The file has the column names but no rows under them."};
+
+    // Across rows: doubled serials, PO numbers that don't agree.
+    const seen=new Map();
+    out.forEach(({line,o},i)=>{ const s=o[0]; if(!s) return; if(seen.has(s)){ add(bad,"Same Part Serial Number on more than one row",line,`For example ${s} (rows ${seen.get(s)} and ${line})`); marks[i][0]="err"; } else seen.set(s,line); });
+    const poOff=out.filter(x=>x.o[4]&&x.o[12]&&x.o[4]!==x.o[12]);
+    if(poOff.length) add(bad,"Customer PO and PO Number don't match",poOff[0].line,`${poOff.length} row${poOff.length>1?"s":""}, for example “${poOff[0].o[4]}” vs “${poOff[0].o[12]}”. Check which one is right.`);
+    // File format the loader gets: CSV, Windows line breaks, no hidden mark at the start.
+    if(data.kind==="excel") add(fixed,"Saved as a CSV file (the loader takes CSV)");
+    else{
+      if(data.bom) add(fixed,"Took out a hidden character at the very start of the file");
+      if(!data.crlf) add(fixed,"Line breaks changed to the Windows kind");
+    }
+    return {fixed,bad,out,marks,head:COLS.map(c=>c.h)};
+  }
+
+  // ---------- writing ----------
+  const csvCell=v=>/[",\r\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v;
+  function toCSV(res){ return [res.head,...res.out.map(x=>x.o)].map(r=>r.map(csvCell).join(",")).join("\r\n"); }
+
+  // ---------- page ----------
+  let cur=null;
+  function rowsText(rows){ if(!rows||!rows.length) return ""; const u=[...new Set(rows)]; return `Row${u.length>1?"s":""} ${u.slice(0,12).join(", ")}${u.length>12?` and ${u.length-12} more`:""}`; }
+  function show(file,res){
+    cur={file,res};
+    const fatal=res.fatal;
+    const out=res.out||[];
+    const pallets=new Set(out.map(x=>x.o[6]).filter(Boolean)).size, pk=new Set(out.map(x=>x.o[14]).filter(Boolean)).size, ser=new Set(out.map(x=>x.o[0]).filter(Boolean)).size;
+    $("tiles").innerHTML=[["Rows",out.length],["Pallets",pallets],["Packages",pk],["Serials",ser]].map(([l,n])=>`<div class="tile"><b>${fatal?"—":n.toLocaleString()}</b><span>${l}</span></div>`).join("");
+    const nb=fatal?1:res.bad.length, nf=fatal?0:res.fixed.length;
+    const st=$("status");
+    if(fatal){ st.className="pill bad"; st.textContent="Couldn't check this file"; }
+    else if(nb){ st.className="pill bad"; st.textContent=`${nb} thing${nb>1?"s":""} need${nb>1?"":"s"} a person`; }
+    else if(nf){ st.className="pill warn"; st.textContent=`Fixed ${nf} thing${nf>1?"s":""} · download the fixed file`; }
+    else { st.className="pill ok"; st.textContent="File is good"; }
+    $("dl").disabled=!!fatal||(!nf&&!nb);
+    $("dl").textContent=nb?"Download with fixes so far":"Download fixed file";
+    $("lists").hidden=!!fatal;
+    if(!fatal){
+      $("fixed").innerHTML=res.fixed.length?res.fixed.map(x=>`<li>${esc(x.msg)}${x.detail||x.rows.length?`<small>${esc([rowsText(x.rows),x.detail].filter(Boolean).join(" · "))}</small>`:""}</li>`).join(""):`<p class="none">Nothing needed fixing.</p>`;
+      $("bad").innerHTML=res.bad.length?res.bad.map(x=>`<li>${esc(x.msg)}${x.detail||x.rows.length?`<small>${esc([rowsText(x.rows),x.detail].filter(Boolean).join(" · "))}</small>`:""}</li>`).join(""):`<p class="none">Nothing. All good.</p>`;
+      // Preview: rows with problems first, then the first rows.
+      const order=out.map((x,i)=>i).sort((a,b)=>((res.marks[b]||[]).includes("err")-(res.marks[a]||[]).includes("err"))||a-b).slice(0,15);
+      $("prev").innerHTML=`<table><thead><tr><th>Row</th>${COLS.map((c,i)=>`<th><b>${LET(i)}</b>${esc(c.h)}</th>`).join("")}</tr></thead><tbody>${order.map(i=>`<tr><td>${out[i].line}</td>${out[i].o.map((v,c)=>`<td class="${(res.marks[i]||[])[c]||""}">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    }
+    $("prevCard").hidden=!!fatal;
+    // The pop-up
+    const I=$("popI"), T=$("popT"), P=$("popP"), A=$("popA");
+    if(fatal){ I.className="pop-icon bad"; I.textContent="!"; T.textContent="Couldn't check this file"; P.textContent=fatal; A.innerHTML=`<button class="btn" data-close>OK</button>`; }
+    else if(nb){ I.className="pop-icon bad"; I.textContent="!"; T.textContent="Needs a person"; P.textContent=`${nb} problem${nb>1?"s":""} can't be fixed safely here${nf?` (and ${nf} thing${nf>1?"s were":" was"} fixed)`:""}. See the list under Needs a person.`; A.innerHTML=`<button class="btn primary" data-close>See what's wrong</button>`; }
+    else if(nf){ I.className="pop-icon warn"; I.textContent="✓"; T.textContent=`Fixed ${nf} thing${nf>1?"s":""}`; P.textContent="Everything else was right. Download the fixed file and load that one."; A.innerHTML=`<button class="btn primary" data-dl>Download fixed file</button><button class="btn" data-close>See what changed</button>`; }
+    else { I.className="pop-icon ok"; I.textContent="✓"; T.textContent="File is good"; P.textContent=`${out.length.toLocaleString()} rows, ${pallets} pallet${pallets===1?"":"s"}, every column A–R in the right place. Nothing to change; load it as it is.`; A.innerHTML=`<button class="btn primary" data-close>OK</button>`; }
+    $("pop").hidden=false; A.querySelector("button").focus();
+  }
+  async function handle(file){
+    $("status").className="pill idle"; $("status").textContent="Checking "+file.name+"…";
+    try{ const data=await readFile(file); show(file,check(file,data)); }
+    catch(e){ show(file,{fatal:(e&&e.message)||"Couldn't open this file."}); }
+  }
+  async function download(){
+    if(!cur||!cur.res.out) return;
+    const base=cur.file.name.replace(/\.(csv|txt|xlsx?|)$/i,"");
+    const name=`${base}${cur.res.bad.length?"_NEEDS-FIXING":"_fixed"}.csv`;
+    const blob=new Blob([toCSV(cur.res)],{type:"text/csv"});
+    try{
+      if(downloads) await downloads.save({filename:name,data:blob});
+      else{ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); }
+      toast("Saved "+name);
+    }catch(e){ if(!e||e.code!=="declined") toast("Couldn't save the file"); }
+  }
+  $("dl").onclick=download;
+  $("pop").addEventListener("click",e=>{ const b=e.target.closest("button"); if(e.target.id==="pop"||(b&&b.dataset.close!==undefined)) $("pop").hidden=true; if(b&&b.dataset.dl!==undefined){ $("pop").hidden=true; download(); } });
+  document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("pop").hidden=true; });
+  const drop=$("drop"), picker=$("picker");
+  picker.addEventListener("change",()=>{ if(picker.files[0]) handle(picker.files[0]); picker.value=""; });
+  drop.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); picker.click(); } });
+  ["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add("over")}));
+  ["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove("over")}));
+  drop.addEventListener("drop",e=>{ const f=e.dataTransfer.files[0]; if(f) handle(f); });
+  $("tiles").innerHTML=["Rows","Pallets","Packages","Serials"].map(l=>`<div class="tile"><b>—</b><span>${l}</span></div>`).join("");
+})();
+</script>
+</body></html>
