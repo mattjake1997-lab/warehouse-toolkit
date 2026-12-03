@@ -129,8 +129,8 @@ details.lay>.card{margin-top:12px}
 
   <label class="drop" id="drop" tabindex="0">
     <strong>Drop the ASN file here</strong>
-    <span>or click to choose · CSV or Excel (.csv, .xlsx, .xls)</span>
-    <input id="picker" type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" hidden>
+    <span>or click to choose · CSV or Excel · a load sent as several files? Drop them all together and they're combined into one</span>
+    <input id="picker" type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" multiple hidden>
   </label>
 
   <div class="tiles" id="tiles"></div>
@@ -159,7 +159,7 @@ details.lay>.card{margin-top:12px}
   <details class="howto">
     <summary>How to use this</summary>
     <ol>
-      <li><b>Drop the vendor's ASN file</b> in the box (CSV or Excel).</li>
+      <li><b>Drop the vendor's ASN file</b> in the box (CSV or Excel). If one load came as <b>several files</b>, drop them all at once: they're checked and combined into one file, and any rows sent twice are kept once.</li>
       <li><b>Green pop-up "File is good":</b> nothing to change. Load the file as it is.</li>
       <li><b>Orange pop-up "Fixed":</b> things like two rows stuck together on one line, the column order, MAC address format, dates or a missing 00 on a pallet ID were fixed. Click <b>Download fixed file</b> and load that one.</li>
       <li><b>Red pop-up "Needs a person":</b> something it can't fix safely, like pallet IDs that Excel turned into 1.84E+19 (the digits are gone), blank or doubled serial numbers, or a missing column. Get a new file from the vendor, or fix those rows and check it again.</li>
@@ -385,17 +385,41 @@ details.lay>.card{margin-top:12px}
     if(blanks) add(fixed,`Took out ${blanks} empty row${blanks>1?"s":""}`);
     if(!out.length) return {fatal:"The file has the column names but no rows under them."};
 
-    // Across rows: doubled serials, PO numbers that don't agree.
-    const seen=new Map();
-    out.forEach(({line,o},i)=>{ const s=o[0]; if(!s) return; if(seen.has(s)){ add(bad,"Same Part Serial Number on more than one row",line,`For example ${s} (rows ${seen.get(s)} and ${line})`); marks[i][0]="err"; } else seen.set(s,line); });
-    const poOff=out.filter(x=>x.o[4]&&x.o[12]&&x.o[4]!==x.o[12]);
-    if(poOff.length) add(bad,"Customer PO and PO Number don't match",poOff[0].line,`${poOff.length} row${poOff.length>1?"s":""}, for example “${poOff[0].o[4]}” vs “${poOff[0].o[12]}”. Check which one is right.`);
     // File format the loader gets: CSV, Windows line breaks, no hidden mark at the start.
     if(data.kind==="excel") add(fixed,"Saved as a CSV file (the loader takes CSV)");
     else{
       if(data.bom) add(fixed,"Took out a hidden character at the very start of the file");
       if(!data.crlf) add(fixed,"Line breaks changed to the Windows kind");
     }
+    return {fixed,bad,out,marks,head:COLS.map(c=>c.h)};
+  }
+
+  // One or more files for the same load: put them together, then the checks that look across all rows.
+  function finish(names,results){
+    const multi=names.length>1, short=n=>n.replace(/\.(csv|txt|xlsx?)$/i,"");
+    const fixed=[], bad=[], out=[], marks=[];
+    const add=(list,msg,rows,detail)=>{ const o=list.find(x=>x.msg===msg); if(o){ if(rows!=null) o.rows.push(rows); return; } list.push({msg,rows:rows==null?[]:[rows],detail}); };
+    results.forEach((r,fi)=>{
+      const tag=multi?`File ${fi+1} (${short(names[fi])}): `:"";
+      r.fixed.forEach(x=>fixed.push({...x,msg:tag+x.msg,rows:x.rows.map(l=>multi?`${fi+1}·${l}`:l)}));
+      r.bad.forEach(x=>bad.push({...x,msg:tag+x.msg,rows:x.rows.map(l=>multi?`${fi+1}·${l}`:l)}));
+      r.out.forEach((x,i)=>{ out.push({line:multi?`${fi+1}·${x.line}`:x.line,o:x.o}); marks.push(r.marks[i]); });
+    });
+    if(multi){
+      // A row that's in more than one file (the vendor sent some units twice) is kept once.
+      const seenRow=new Set(), keepOut=[], keepMarks=[]; let dupRows=0;
+      out.forEach((x,i)=>{ const k=x.o.join("\u0001"); if(seenRow.has(k)){ dupRows++; return; } seenRow.add(k); keepOut.push(x); keepMarks.push(marks[i]); });
+      out.length=0; out.push(...keepOut); marks.length=0; marks.push(...keepMarks);
+      fixed.unshift({msg:`Combined ${names.length} files into one (${results.map(r=>r.out.length.toLocaleString()).join(" + ")} rows)`,rows:[],detail:"Row numbers below read file·row, like 2·57 for file 2, row 57."});
+      if(dupRows) fixed.push({msg:`Took out ${dupRows.toLocaleString()} row${dupRows>1?"s":""} that ${dupRows>1?"were":"was"} in more than one file (kept once)`,rows:[]});
+      const pos=[...new Set(out.map(x=>x.o[12]).filter(Boolean))];
+      if(pos.length>1) bad.push({msg:`The files are for different POs: ${pos.slice(0,4).join(", ")}${pos.length>4?"…":""}`,rows:[],detail:"Only combine files that belong to the same load. Check them one at a time if they're separate loads."});
+    }
+    // Across all rows: doubled serials, PO numbers that don't agree.
+    const seen=new Map();
+    out.forEach(({line,o},i)=>{ const s=o[0]; if(!s) return; if(seen.has(s)){ add(bad,"Same Part Serial Number on more than one row, with different details",line,`For example ${s} (rows ${seen.get(s)} and ${line})`); marks[i][0]="err"; } else seen.set(s,line); });
+    const poOff=out.filter(x=>x.o[4]&&x.o[12]&&x.o[4]!==x.o[12]);
+    if(poOff.length) add(bad,"Customer PO and PO Number don't match",poOff[0].line,`${poOff.length} row${poOff.length>1?"s":""}, for example “${poOff[0].o[4]}” vs “${poOff[0].o[12]}”. Check which one is right.`);
     return {fixed,bad,out,marks,head:COLS.map(c=>c.h)};
   }
 
@@ -406,8 +430,8 @@ details.lay>.card{margin-top:12px}
   // ---------- page ----------
   let cur=null;
   function rowsText(rows){ if(!rows||!rows.length) return ""; const u=[...new Set(rows)]; return `Row${u.length>1?"s":""} ${u.slice(0,12).join(", ")}${u.length>12?` and ${u.length-12} more`:""}`; }
-  function show(file,res){
-    cur={file,res};
+  function show(names,res){
+    cur={names,res};
     const fatal=res.fatal;
     const out=res.out||[];
     const pallets=new Set(out.map(x=>x.o[6]).filter(Boolean)).size, pk=new Set(out.map(x=>x.o[14]).filter(Boolean)).size, ser=new Set(out.map(x=>x.o[0]).filter(Boolean)).size;
@@ -416,10 +440,10 @@ details.lay>.card{margin-top:12px}
     const st=$("status");
     if(fatal){ st.className="pill bad"; st.textContent="Couldn't check this file"; }
     else if(nb){ st.className="pill bad"; st.textContent=`${nb} thing${nb>1?"s":""} need${nb>1?"":"s"} a person`; }
-    else if(nf){ st.className="pill warn"; st.textContent=`Fixed ${nf} thing${nf>1?"s":""} · download the fixed file`; }
+    else if(nf){ st.className="pill warn"; st.textContent=`Fixed ${nf} thing${nf>1?"s":""} · download the ${cur.names.length>1?"combined":"fixed"} file`; }
     else { st.className="pill ok"; st.textContent="File is good"; }
     $("dl").disabled=!!fatal||(!nf&&!nb);
-    $("dl").textContent=nb?"Download with fixes so far":"Download fixed file";
+    $("dl").textContent=nb?"Download with fixes so far":cur.names.length>1?"Download combined file":"Download fixed file";
     $("lists").hidden=!!fatal;
     if(!fatal){
       $("fixed").innerHTML=res.fixed.length?res.fixed.map(x=>`<li>${esc(x.msg)}${x.detail||x.rows.length?`<small>${esc([rowsText(x.rows),x.detail].filter(Boolean).join(" · "))}</small>`:""}</li>`).join(""):`<p class="none">Nothing needed fixing.</p>`;
@@ -433,19 +457,26 @@ details.lay>.card{margin-top:12px}
     const I=$("popI"), T=$("popT"), P=$("popP"), A=$("popA");
     if(fatal){ I.className="pop-icon bad"; I.textContent="!"; T.textContent="Couldn't check this file"; P.textContent=fatal; A.innerHTML=`<button class="btn" data-close>OK</button>`; }
     else if(nb){ I.className="pop-icon bad"; I.textContent="!"; T.textContent="Needs a person"; P.textContent=`${nb} problem${nb>1?"s":""} can't be fixed safely here${nf?` (and ${nf} thing${nf>1?"s were":" was"} fixed)`:""}. See the list under Needs a person.`; A.innerHTML=`<button class="btn primary" data-close>See what's wrong</button>`; }
-    else if(nf){ I.className="pop-icon warn"; I.textContent="✓"; T.textContent=`Fixed ${nf} thing${nf>1?"s":""}`; P.textContent="Everything else was right. Download the fixed file and load that one."; A.innerHTML=`<button class="btn primary" data-dl>Download fixed file</button><button class="btn" data-close>See what changed</button>`; }
+    else if(nf){ I.className="pop-icon warn"; I.textContent="✓"; T.textContent=cur.names.length>1&&nf===1?`Combined ${cur.names.length} files`:`Fixed ${nf} thing${nf>1?"s":""}`; P.textContent=cur.names.length>1?`${out.length.toLocaleString()} rows, ${pallets} pallet${pallets===1?"":"s"} in one file. Download it and load that one.`:"Everything else was right. Download the fixed file and load that one."; A.innerHTML=`<button class="btn primary" data-dl>Download ${cur.names.length>1?"combined":"fixed"} file</button><button class="btn" data-close>See what changed</button>`; }
     else { I.className="pop-icon ok"; I.textContent="✓"; T.textContent="File is good"; P.textContent=`${out.length.toLocaleString()} rows, ${pallets} pallet${pallets===1?"":"s"}, every column A–R in the right place. Nothing to change; load it as it is.`; A.innerHTML=`<button class="btn primary" data-close>OK</button>`; }
     $("pop").hidden=false; A.querySelector("button").focus();
   }
-  async function handle(file){
-    $("status").className="pill idle"; $("status").textContent="Checking "+file.name+"…";
-    try{ const data=await readFile(file); show(file,check(file,data)); }
-    catch(e){ show(file,{fatal:(e&&e.message)||"Couldn't open this file."}); }
+  async function handle(list){
+    const files=[...list].filter(f=>/\.(csv|txt|xlsx?)$/i.test(f.name)); if(!files.length){ toast("Pick a CSV or Excel file"); return; }
+    const names=files.map(f=>f.name);
+    $("status").className="pill idle"; $("status").textContent=`Checking ${files.length>1?files.length+" files":files[0].name}…`;
+    const results=[];
+    for(const [i,f] of files.entries()){
+      let r; try{ r=check(f,await readFile(f)); }catch(e){ r={fatal:(e&&e.message)||"Couldn't open this file."}; }
+      if(r.fatal){ show(names,{fatal:(files.length>1?`${f.name}: `:"")+r.fatal}); return; }
+      results.push(r);
+    }
+    show(names,finish(names,results));
   }
   async function download(){
     if(!cur||!cur.res.out) return;
-    const base=cur.file.name.replace(/\.(csv|txt|xlsx?|)$/i,"");
-    const name=`${base}${cur.res.bad.length?"_NEEDS-FIXING":"_fixed"}.csv`;
+    const base=cur.names[0].replace(/\.(csv|txt|xlsx?|)$/i,"").replace(/_\d+$/,"");
+    const name=`${base}${cur.names.length>1?"_combined":""}${cur.res.bad.length?"_NEEDS-FIXING":cur.names.length>1?"":"_fixed"}.csv`;
     const blob=new Blob([toCSV(cur.res)],{type:"text/csv"});
     try{
       if(downloads) await downloads.save({filename:name,data:blob});
@@ -457,11 +488,11 @@ details.lay>.card{margin-top:12px}
   $("pop").addEventListener("click",e=>{ const b=e.target.closest("button"); if(e.target.id==="pop"||(b&&b.dataset.close!==undefined)) $("pop").hidden=true; if(b&&b.dataset.dl!==undefined){ $("pop").hidden=true; download(); } });
   document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("pop").hidden=true; });
   const drop=$("drop"), picker=$("picker");
-  picker.addEventListener("change",()=>{ if(picker.files[0]) handle(picker.files[0]); picker.value=""; });
+  picker.addEventListener("change",()=>{ if(picker.files.length) handle(picker.files); picker.value=""; });
   drop.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); picker.click(); } });
   ["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add("over")}));
   ["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove("over")}));
-  drop.addEventListener("drop",e=>{ const f=e.dataTransfer.files[0]; if(f) handle(f); });
+  drop.addEventListener("drop",e=>{ if(e.dataTransfer.files.length) handle(e.dataTransfer.files); });
   $("tiles").innerHTML=["Rows","Pallets","Packages","Serials"].map(l=>`<div class="tile"><b>—</b><span>${l}</span></div>`).join("");
 })();
 </script>
