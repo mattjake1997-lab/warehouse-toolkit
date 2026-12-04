@@ -138,6 +138,13 @@ tr.wk td{background:var(--bg);border-top:2px solid var(--line)}
 .savebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .mbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#daySec{position:sticky;top:0;z-index:6;box-shadow:0 6px 16px rgb(0 0 0 / .35)}
+.daynav{margin-left:auto;display:flex;gap:6px}
+tr.ranout td{background:var(--warn-soft)} tr.ranout-head td{background:var(--warn-soft);color:var(--warn);font-size:13.5px}
+.rotag{color:var(--warn)}
+details.more{border-top:1px solid var(--line)} details.more>summary{cursor:pointer;color:var(--muted);font-size:13px;font-weight:600;padding:10px 18px;list-style:none}
+details.more>summary::before{content:"▸ "} details.more[open]>summary::before{content:"▾ "}
+details.more .stat{border-top:1px solid var(--line)}
 #monthStats .stat .v{font-size:40px}
 .mtrack td,.mtrack th{text-align:right}.mtrack td:first-child,.mtrack th:first-child,.mtrack td.cm,.mtrack th.cm{text-align:left}
 .mtrack tr.tot td{font-weight:800;background:color-mix(in srgb,#e8d44b 22%,transparent);border-top:2px solid var(--line)}
@@ -284,6 +291,7 @@ tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
     <label class="lbl" for="dayInput" id="dayLbl">Day being checked</label>
     <input type="date" id="dayInput">
     <span id="carrySrc" class="dim" style="font-size:13px"></span>
+    <span class="daynav"><button class="btn small" type="button" id="dayPrev">◀ Previous day</button><button class="btn small" type="button" id="dayNext">Next day ▶</button></span>
   </section>
   <div id="notices" style="display:flex;flex-direction:column;gap:8px"></div>
 
@@ -328,7 +336,7 @@ tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
   <section style="display:flex;flex-direction:column;gap:12px">
     <div class="tools">
       <h2 class="sec">Exceptions</h2>
-      <span class="dim" id="exNote" style="font-size:13px"></span>
+      <span class="dim" id="exNote" style="font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"></span>
     </div>
     <div class="tblwrap">
       <table class="hist">
@@ -373,7 +381,7 @@ tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
       <li><b>Add the dock transaction log</b> (box 1): one file covering several days, or one per day. Repeats are only counted once.</li>
       <li><b>Add the morning inventory reports</b> (box 2): one per morning. The date is read from the file name, like “Inventory Value Report for 2026-10-15”.</li>
       <li><b>Read the result.</b> The big numbers show pallets to put away (opportunities), how many were put away in time, and the dock-to-stock percentage. Click any item to see its pallets.</li>
-      <li><b>Mark exceptions</b> for pallets that are allowed to sit, like ones waiting on a vendor: open the item and pick a reason. They're left out of the opportunities (not counted at all) until they’re put away or the exception ends.</li>
+      <li><b>Mark exceptions</b> for pallets that are allowed to sit, like ones waiting on a vendor: open the item and pick a reason. They're left out of the opportunities (not counted at all) for 5 work days. If they're still on the dock after that, they're flagged so you can check on them; when they leave the dock, the exception clears itself.</li>
       <li><b>Press Save</b> so the day goes into the daily log. Each saved day’s leftover pallets carry into the next day. At the end of the week, use <b>Download week</b> in the daily log to keep a copy.</li>
       <li><b>Real 24 hours</b> sits beside the report’s number. The morning report only sees the dock at about 3 AM, so pallets put away later that morning look missed. Real 24 hours uses the time each pallet actually left the dock. A day shows <b>Preliminary</b> until the next work day’s transaction history is loaded, then it finishes on its own, even for days already saved.</li>
     </ol>
@@ -408,6 +416,9 @@ const daysBetween=(a,b)=>Math.round((keyDate(b)-keyDate(a))/864e5);
 const isWeekend=k=>[0,6].includes(keyDate(k).getDay());
 const nextWorkday=k=>{let x=addDays(k,1);while(isWeekend(x))x=addDays(x,1);return x};
 const prevWorkday=k=>{let x=addDays(k,-1);while(isWeekend(x))x=addDays(x,-1);return x};
+// n work days after k (Mon–Fri). An exception lasts 5 work days: the day it's marked plus 4 more.
+const addWorkdays=(k,n)=>{let x=k;for(let i=0;i<n;i++)x=nextWorkday(x);return x};
+const EX_DAYS=5;
 /* Work days from a to b, not counting a (Mon–Fri only). */
 function workdaysBetween(a,b){let n=0;for(let x=addDays(a,1);x<=b;x=addDays(x,1))if(!isWeekend(x))n++;return n}
 function dateFromName(name){const s=String(name);let m=s.match(/(20\d{2})[-_.](\d{1,2})[-_.](\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
@@ -841,7 +852,8 @@ const EMPTY_DOCK={name:'',kind:'summary',rows:[],moves:new Map(),info:new Map(),
 const state={recvList:null,reports:null,files:{recv:EMPTY_LOG,dock:EMPTY_DOCK},raw:null,errors:{recv:[],dock:[]},busy:{},
   mode:'next',filter:'nd',q:'',loose:true,skipHidden:true,scope:null,open:new Set(),day:null,dayTouched:false,
   range:null,selDay:null,db:null,dbState:'loading',history:[],saving:false,confirmDel:null,exceptions:[],confirmEx:null,openWeeks:new Set(),showBays:false,looseCount:{}};
-const REASONS=(TK.reasons&&TK.reasons.length)?TK.reasons:["Waiting on vendor","Shipping out","Supervisor approved","Count off (over / short)","Equipment down","No location / space","PO issue","Other"];   // the exception list, from the settings file
+// The exception reasons (from the settings file). Shipping out, Waiting on Vendor and Other always come first.
+const REASONS=(()=>{const l=[...new Set((TK.reasons&&TK.reasons.length)?TK.reasons:["Shipping out","Waiting on Vendor","Other","Count off (over / short)","Equipment down","No location / space","PO issue","Supervisor approved"])],top=["shipping out","waiting on vendor","other"],k=r=>{const x=top.indexOf(String(r).toLowerCase());return x<0?9:x};return l.map((r,i)=>[r,i]).sort((a,b)=>k(a[0])-k(b[0])||a[1]-b[1]).map(x=>x[0])})();
 const cssId=s=>String(s).replace(/[^A-Za-z0-9]/g,'_');
 const weekOf=k=>addDays(k,-((keyDate(k).getDay()+6)%7));
 state.scope=null;
@@ -1095,6 +1107,7 @@ function renderSummary(t,real){
       <span class="d">${t.opps?pc(pct(t.good))+' of opportunities':'No opportunities'}</span></div>
     <div class="stat bad"><span class="lbl">${S?'Still on the dock':'Not done in 24 hours'}</span><span class="v">${e}${fmt(t.notDone)}</span>
       <span class="d">${t.opps?pct(t.notDone)+'% · ':''}carries into ${fmtShort(nextWorkday(t.day))}${t.ndValue?` · ${money(t.ndValue)}`:''}</span></div>
+    <details class="more wide" ${state.moreOpen?'open':''}><summary>More details: the real 24-hour check and the breakdown bar</summary>
     ${real&&real.n?`<div class="stat wide realrow"><span class="lbl">Real 24 hours · from the log’s times</span>
       ${real.final?`<span class="realv">${pc(real.pct)} <span class="d">${fmt(real.ok)} of ${fmt(real.n-real.exc)} pallets received ${fmtShort(t.day)} left the dock within 24 hours${real.exc?` · ${fmt(real.exc)} exception${real.exc===1?'':'s'} not counted`:''}${real.late?` · ${fmt(real.late)} took longer`:''}</span></span>
         <span class="d">The morning report can only see the dock at about 3 AM, so it counts pallets put away later that morning as missed. This uses the time each pallet actually left.</span>`
@@ -1110,8 +1123,8 @@ function renderSummary(t,real){
         ${t.shipped?`<span>Shipped off site, not counted: <b>${fmt(t.shipped)}</b> pallet${t.shipped===1?'':'s'}</span>`:''}
         ${t.otherItems?`<span style="margin-left:auto">Other stock on dock, not counted: <b>${t.otherItems}</b> item${t.otherItems===1?'':'s'}${t.otherValue?` · ${money(t.otherValue)}`:''}</span>`:''}
       </div>
-      <div class="savebar">${saveBtn}<span class="dim" style="font-size:13px">${saveNote}</span></div>
-    </div>`;
+    </div></details>
+    <div class="stat wide"><div class="savebar">${saveBtn}<span class="dim" style="font-size:13px">${saveNote}</span></div></div>`;
 }
 function ageChip(since){const a=ageOf(since);if(a==null)return '<span class="dim">before log</span>';return `<span class="age ${a>=2?'old':''}">${a} day${a===1?'':'s'}</span>`}
 function renderTable(items){
@@ -1165,7 +1178,7 @@ function exPanel(i){
   for(const e of active){
     const n=i.exc.filter(p=>p.exc&&p.exc.id===e.id).length;
     h+=`<div class="exrow"><span class="st excused">${esc(e.reason)}</span>${e.note?`<span>${esc(e.note)}</span>`:''}
-      <span class="dim">from ${fmtShort(e.from)}${e.to?` to ${fmtShort(e.to)}`:' until ended'} · ${e.lpns&&e.lpns.length?`${e.lpns.length} pallet${e.lpns.length===1?'':'s'}`:'every pallet of this item'}${e.from<=day?` · ${n} counted good on ${fmtShort(day)}`:' · starts later'}</span>
+      <span class="dim">from ${fmtShort(e.from)}${e.to?` through ${fmtShort(e.to)}`:' until ended'} · ${e.lpns&&e.lpns.length?`${e.lpns.length} pallet${e.lpns.length===1?'':'s'}`:'every pallet of this item'}${e.from<=day?` · ${n} counted good on ${fmtShort(day)}`:' · starts later'}</span>
       ${can?`<button class="btn small" type="button" data-endex="${e.id}">End after ${fmtShort(day)}</button>
       ${state.confirmEx===e.id?`<button class="btn small danger" type="button" data-delex="${e.id}" data-really="1">Remove for every day</button> <button class="btn small" type="button" data-cancelex="1">Keep</button>`:`<button class="btn small danger" type="button" data-delex="${e.id}">Remove</button>`}`:''}</div>`;
   }
@@ -1177,10 +1190,45 @@ function exPanel(i){
     <select id="exr-${id}" aria-label="Reason">${REASONS.map(r=>`<option>${r}</option>`).join('')}</select>
     <input type="text" id="exn-${id}" placeholder="Note: PO number, who you’re waiting on…" aria-label="Note">
     <select id="exs-${id}" aria-label="Which pallets"><option value="these">The ${free.length} pallet${free.length===1?'':'s'} on the dock now</option><option value="all">Every pallet of this item, new ones too</option></select>
-    <select id="exu-${id}" aria-label="How long"><option value="open">Until put away or ended</option><option value="day">${fmtShort(day)} only</option></select>
+    <select id="exu-${id}" aria-label="How long"><option value="week">5 work days (through ${fmtShort(addWorkdays(day,EX_DAYS-1))})</option><option value="day">${fmtShort(day)} only</option></select>
     <button class="btn primary small" type="button" data-addex="${esc(i.item)}">Mark as exception</button></div>
     <div class="dline" style="margin-top:0">Exception pallets are left out of the opportunities, so they don’t count for or against the percentage. They stay on the dock list and keep their age, so you can see when the paperwork shows up.</div>`;
   return h+'</div>';
+}
+// Exceptions that ran out while their pallets are still on the dock on this day (and no other exception covers them).
+function ranOut(day){
+  if(!last.t) return [];
+  const byItem=new Map(last.items.map(i=>[i.item,i])), out=[];
+  for(const e of state.exceptions){
+    if(e.cleared||!e.to||e.to>=day) continue;
+    const it=byItem.get(e.item); if(!it) continue;
+    const n=it.onDock.filter(p=>!p.exc&&(!e.lpns||!e.lpns.length||e.lpns.includes(p.lpn||'(loose)'))).length;
+    if(n) out.push({e,n});
+  }
+  return out;
+}
+// When the day's report shows an exception's pallets have left the dock, the exception is finished: it's ended
+// the day before and marked "left the dock", so the list only shows what's still waiting.
+let clearing=false;
+async function autoClear(){
+  if(clearing||!state.db||!last.t||isExample()) return;
+  const day=state.day, byItem=new Map(last.items.map(i=>[i.item,i]));
+  const done=state.exceptions.filter(e=>!e.cleared&&e.from<day&&(!e.to||e.to>=day)&&(()=>{const it=byItem.get(e.item);
+    return !it||!it.onDock.some(p=>!e.lpns||!e.lpns.length||e.lpns.includes(p.lpn||'(loose)'))})());
+  if(!done.length) return;
+  clearing=true;
+  for(const e of done){ try{ await state.db.collection('exceptions').doc(e.id).update({to:prevWorkday(day)<e.from?e.from:prevWorkday(day),cleared:true,clearedOn:day}); }catch(_){} }
+  clearing=false;
+  toast(`Cleared ${done.length} exception${done.length===1?'':'s'}: ${done.length===1?'its pallets have':'their pallets have'} left the dock (${done.map(e=>e.item).join(', ')}).`);
+}
+async function clearAllExceptions(){
+  if(!state.db) return; let n=0;
+  for(const e of [...state.exceptions]){ try{ await state.db.collection('exceptions').doc(e.id).delete(); n++; }catch(_){} }
+  state.confirmClear=false; toast(`Removed ${n} exception${n===1?'':'s'}. Days you already saved keep theirs.`);
+}
+async function renewException(id){
+  try{ await state.db.collection('exceptions').doc(id).update({to:addWorkdays(state.day,EX_DAYS-1)}); toast(`Kept for 5 more work days, through ${fmtShort(addWorkdays(state.day,EX_DAYS-1))}.`); }
+  catch(_){ toast('Couldn’t update the exception. Try again.'); }
 }
 function renderExceptions(){
   const xb=document.getElementById('xbody'),note=document.getElementById('exNote');
@@ -1188,15 +1236,24 @@ function renderExceptions(){
   const day=state.day;
   const X=[...state.exceptions].sort((a,b)=>((a.to&&a.to<day)-(b.to&&b.to<day))||b.from.localeCompare(a.from));
   const act=X.filter(e=>e.from<=day&&(!e.to||e.to>=day)).length;
-  note.textContent=X.length?`${act} active on ${fmtDay(day)}`:'';
+  note.innerHTML=X.length?`${act} active on ${fmtDay(day)} ${state.confirmClear?`<button class="btn small danger" type="button" id="exClearYes">Remove all ${X.length}</button> <button class="btn small" type="button" id="exClearNo">Keep</button>`:`<button class="btn small" type="button" id="exClearAll">Clear all</button>`}`:'';
+  setTimeout(autoClear,0);
   if(!X.length){xb.innerHTML='<tr><td colspan="8" class="empty">No exceptions. Open an item that’s still on the dock to mark one, like a pallet waiting on a vendor.</td></tr>';return}
   const byItem=new Map(last.items.map(i=>[i.item,i]));
-  xb.innerHTML=X.map(e=>{
+  const ro=ranOut(day);
+  const flag=ro.length?`<tr class="ranout-head"><td colspan="8">⚑ <b>${ro.length} exception${ro.length===1?'':'s'} ran out and ${ro.length===1?'its pallets are':'their pallets are'} still on the dock.</b> Check on ${ro.length===1?'it':'them'}: keep ${ro.length===1?'it':'them'} 5 more work days, or let ${ro.length===1?'it':'them'} count again.</td></tr>`:'';
+  const roIds=new Set(ro.map(r=>r.e.id));
+  X.sort((a,b)=>roIds.has(b.id)-roIds.has(a.id));
+  xb.innerHTML=flag+X.map(e=>{
     const it=byItem.get(e.item),n=it?it.exc.filter(p=>p.exc&&p.exc.id===e.id).length:0;
-    const ended=e.to&&e.to<day;
+    const ended=e.to&&e.to<day, out=roIds.has(e.id);
+    if(out){const r=ro.find(x=>x.e.id===e.id);return `<tr class="ranout"><td class="mono">${esc(e.item)}</td><td><div class="desc" title="${esc(e.desc||'')}">${esc(e.desc||'')||'—'}</div></td>
+      <td><span class="st excused">${esc(e.reason)}</span></td><td>${esc(e.note||'')}</td><td>${fmtShort(e.from)}</td><td><b class="rotag">Ran out ${fmtShort(e.to)}</b></td>
+      <td class="n mono"><b>${fmt(r.n)}</b> <span class="dim">still on dock</span></td>
+      <td style="white-space:nowrap"><button class="btn small primary" type="button" data-renewex="${e.id}">Keep 5 more days</button> <button class="btn small danger" type="button" data-delex="${e.id}" data-really="1">Remove</button></td></tr>`}
     return `<tr${ended?' class="dim"':''}><td class="mono">${esc(e.item)}</td><td><div class="desc" title="${esc(e.desc||'')}">${esc(e.desc||'')||'—'}</div></td>
       <td><span class="st excused">${esc(e.reason)}</span></td><td>${esc(e.note||'')}</td>
-      <td>${fmtShort(e.from)}</td><td>${e.to?fmtShort(e.to):'Until ended'}</td>
+      <td>${fmtShort(e.from)}</td><td>${e.cleared?`Left the dock ${fmtShort(e.clearedOn||e.to)}`:e.to?fmtShort(e.to):'Until ended'}</td>
       <td class="n mono">${e.from<=day&&!ended?fmt(n):'<span class="dim">—</span>'}</td>
       <td style="white-space:nowrap">${!ended&&(!e.to||e.to>day)?`<button class="btn small" type="button" data-endex="${e.id}">End after ${fmtShort(day)}</button> `:''}${state.confirmEx===e.id?`<button class="btn small danger" type="button" data-delex="${e.id}" data-really="1">Remove for every day</button> <button class="btn small" type="button" data-cancelex="1">Keep</button>`:`<button class="btn small danger" type="button" data-delex="${e.id}">Remove</button>`}</td></tr>`}).join('');
 }
@@ -1205,7 +1262,7 @@ async function addException(item){
   const id=cssId(item),g=s=>document.getElementById(s+id);
   const scope=g('exs-').value,until=g('exu-').value;
   const lpns=scope==='these'?i.onDock.filter(p=>!p.exc).map(p=>p.lpn||'(loose)'):[];
-  const rec={item,desc:(i.desc||'').slice(0,160),reason:g('exr-').value,note:g('exn-').value.trim().slice(0,300),lpns,from:state.day,to:until==='day'?state.day:null,createdAt:new Date().toISOString()};
+  const rec={item,desc:(i.desc||'').slice(0,160),reason:g('exr-').value,note:g('exn-').value.trim().slice(0,300),lpns,from:state.day,to:until==='day'?state.day:addWorkdays(state.day,EX_DAYS-1),createdAt:new Date().toISOString()};
   try{await state.db.collection('exceptions').add(rec);toast(`Marked ${item} as an exception.`)}catch(e){console.error(e);toast(saveErr(e,'the exception'))}
 }
 async function endException(id){
@@ -1222,6 +1279,7 @@ function onExClick(e){
   if(b.dataset.addex){addException(b.dataset.addex);return true}
   if(b.dataset.endex){endException(b.dataset.endex);return true}
   if(b.dataset.cancelex){state.confirmEx=null;render();return true}
+  if(b.dataset.renewex){renewException(b.dataset.renewex);return true}
   if(b.dataset.delex){if(b.dataset.really)deleteException(b.dataset.delex);else{state.confirmEx=b.dataset.delex;render()}return true}
   return false;
 }
@@ -1629,7 +1687,7 @@ renderWatch();
       const m={}; snap.docs.forEach(d=>{const x=d.data(); if(x&&x.day&&x.item&&x.pallets>0) m[x.day+'|'+x.item]=x.pallets}); state.looseCount=m; render();
     },()=>{});
     db.collection('exceptions').limit(1000).onSnapshot(snap=>{
-      state.exceptions=snap.docs.map(d=>({...d.data(),id:d.id})).filter(e=>e&&e.item&&e.from);render();
+      state.exceptions=snap.docs.map(d=>({...d.data(),id:d.id})).filter(e=>e&&e.item&&e.from).map(e=>e.to?e:{...e,to:addWorkdays(e.from,EX_DAYS-1)});render();
     },()=>{});
   }catch(_){state.dbState='off';render()}
 })();
@@ -1686,6 +1744,21 @@ for(const k of ['recv','dock']){
 document.querySelectorAll('#modeSeg button').forEach(b=>b.addEventListener('click',()=>{state.mode=b.dataset.m;state.open.clear();render()}));
 document.querySelectorAll('#filterSeg button').forEach(b=>b.addEventListener('click',()=>{
   state.filter=b.dataset.f;document.querySelectorAll('#filterSeg button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderTable(last.items)}));
+// Previous / next day without scrolling back up: steps through the checked days (or work days for one day).
+function stepDay(dir){
+  if(isRange()&&state.range){const g=state.range.filter(d=>d.res).map(d=>d.day),cur=state.selDay||g[g.length-1],i=g.indexOf(cur),n=g[i+dir];
+    if(!n){toast(dir<0?'That’s the first day in these files.':'That’s the last day in these files.');return}
+    state.selDay=n;state.open.clear();render();return}
+  state.day=dir<0?prevWorkday(state.day):nextWorkday(state.day);state.dayTouched=true;state.open.clear();render();
+}
+document.getElementById('dayPrev').addEventListener('click',()=>stepDay(-1));
+document.getElementById('summary').addEventListener('toggle',e=>{if(e.target.matches&&e.target.matches('details.more'))state.moreOpen=e.target.open},true);
+document.getElementById('dayNext').addEventListener('click',()=>stepDay(1));
+document.getElementById('exNote').addEventListener('click',e=>{
+  if(e.target.id==='exClearAll'){state.confirmClear=true;renderExceptions()}
+  else if(e.target.id==='exClearNo'){state.confirmClear=false;renderExceptions()}
+  else if(e.target.id==='exClearYes'){clearAllExceptions()}
+});
 document.getElementById('dayInput').addEventListener('change',e=>{if(e.target.value){state.day=e.target.value;state.dayTouched=true;state.open.clear();render()}});
 document.getElementById('q').addEventListener('input',e=>{state.q=e.target.value;renderTable(last.items)});
 document.getElementById('loose').addEventListener('change',e=>{state.loose=e.target.checked;render()});
