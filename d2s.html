@@ -368,7 +368,7 @@ tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
       <li><b>Add the dock transaction log</b> (box 1): one file covering several days, or one per day. Repeats are only counted once.</li>
       <li><b>Add the morning inventory reports</b> (box 2): one per morning. The date is read from the file name, like “Inventory Value Report for 2026-10-15”.</li>
       <li><b>Read the result.</b> The big numbers show pallets to put away (opportunities), how many were put away in time, and the dock-to-stock percentage. Click any item to see its pallets.</li>
-      <li><b>Mark exceptions</b> for pallets that are allowed to sit, like ones waiting on a vendor: open the item and pick a reason. They count as good in the percentage until they’re put away or the exception ends.</li>
+      <li><b>Mark exceptions</b> for pallets that are allowed to sit, like ones waiting on a vendor: open the item and pick a reason. They're left out of the opportunities (not counted at all) until they’re put away or the exception ends.</li>
       <li><b>Press Save</b> so the day goes into the daily log. Each saved day’s leftover pallets carry into the next day. At the end of the week, use <b>Download week</b> in the daily log to keep a copy.</li>
       <li><b>Real 24 hours</b> sits beside the report’s number. The morning report only sees the dock at about 3 AM, so pallets put away later that morning look missed. Real 24 hours uses the time each pallet actually left the dock. A day shows <b>Preliminary</b> until the next work day’s transaction history is loaded, then it finishes on its own, even for days already saved.</li>
     </ol>
@@ -692,7 +692,7 @@ function compute(recv,dock,opts){
         else{let acc=0;for(const p of cands){if(acc>=dq)break;p.nd=true;acc+=p.qty}onDockQty=Math.min(acc,dq);est=true}
       }
     }
-    /* Exceptions: on-dock pallets covered by an active exception count as good, but stay on the dock and keep carrying. */
+    /* Exceptions: on-dock pallets covered by an active exception are left out of the opportunities, but stay on the dock and keep carrying. */
     const exs=(opts.exceptions||[]).filter(e=>e.item===k&&e.from<=day&&(!e.to||e.to>=day));
     opps.forEach(p=>{p.exc=null;if(p.nd&&exs.length)p.exc=exs.find(e=>!e.lpns||!e.lpns.length||e.lpns.includes(p.lpn||'(loose)'))||null});
     const onDock=opps.filter(p=>p.nd),exc=onDock.filter(p=>p.exc),nd=onDock.filter(p=>!p.exc);
@@ -722,11 +722,14 @@ function compute(recv,dock,opts){
     ndValue:items.reduce((s,i)=>s+(i.cost!=null?i.ndQty*i.cost:0),0),
     count:{none:0,partial:0,excused:0,done:0,other:0}};
   items.forEach(i=>t.count[i.status]++);
-  t.opps=t.carryIn+t.received;
+  // Opportunities are only the pallets that had to be put away here: exceptions (pallets allowed to sit) are
+  // left out completely, not counted as good. t.all is every pallet that was on the dock.
+  t.all=t.carryIn+t.received;
   t.notDone=items.reduce((s,i)=>s+i.nd.length,0);
   t.excused=items.reduce((s,i)=>s+i.exc.length,0);
-  t.done=t.opps-t.notDone-t.excused;
-  t.good=t.done+t.excused;
+  t.opps=t.all-t.excused;
+  t.done=t.opps-t.notDone;
+  t.good=t.done;
   t.pct=t.opps?Math.round(t.good/t.opps*100):null;
   t.carryOut=[];for(const i of items)for(const p of i.onDock)t.carryOut.push({item:i.item,lpn:p.lpn||'',qty:p.qty,since:p.since||null,desc:i.desc.slice(0,120)});
   return {items,t};
@@ -804,7 +807,7 @@ function realTiming(raw,scope,day,pallets,opening,exceptions){
     if(exs.some(e=>e.item===p.item&&(!e.lpns||!e.lpns.length||e.lpns.includes(p.lpn||'(loose)'))))r.exc++;else r.late++;
   }
   r.final=r.pending===0;
-  r.pct=r.final&&r.n?Math.round((r.ok+r.exc)/r.n*100):null;
+  r.pct=r.final&&r.n-r.exc>0?Math.round(r.ok/(r.n-r.exc)*100):null;
   return r;
 }
 /* The pallets a day's check counted as received, with the time each came in (from that item's receipts that day). */
@@ -1080,23 +1083,23 @@ function renderSummary(t,real){
   }
   el.innerHTML=`
     <div class="stat in"><span class="lbl">Opportunities</span><span class="v">${e}${fmt(t.opps)}</span>
-      <span class="eq">${t.first&&t.carryIn?'≈':''}${fmt(t.carryIn)} carried in + ${fmt(t.received)} received${t.fromOffsite?` (${fmt(t.fromOffsite)} from off site)`:''}</span></div>
+      <span class="eq">${t.first&&t.carryIn?'≈':''}${fmt(t.carryIn)} carried in + ${fmt(t.received)} received${t.fromOffsite?` (${fmt(t.fromOffsite)} from off site)`:''}${t.excused?` − ${fmt(t.excused)} exception${t.excused===1?'':'s'} (not counted)`:''}</span></div>
     <div class="stat"><span class="lbl">Pallets received</span><span class="v">${t.recvUnknown?'—':fmt(t.received)}</span>
       <span class="d">${t.recvItems} item${t.recvItems===1?'':'s'} · ${fmt(t.recvUnits)} units</span></div>
     <div class="stat ok"><span class="lbl">${S?'Done so far today':'Done within 24 hours'}</span><span class="v">${e}${fmt(t.good)}</span>
-      <span class="d">${t.opps?pc(pct(t.good))+' of opportunities':'No opportunities'}${t.excused?` · ${fmt(t.done)} put away + ${fmt(t.excused)} exception${t.excused===1?'':'s'}`:''}</span></div>
+      <span class="d">${t.opps?pc(pct(t.good))+' of opportunities':'No opportunities'}</span></div>
     <div class="stat bad"><span class="lbl">${S?'Still on the dock':'Not done in 24 hours'}</span><span class="v">${e}${fmt(t.notDone)}</span>
       <span class="d">${t.opps?pct(t.notDone)+'% · ':''}carries into ${fmtShort(nextWorkday(t.day))}${t.ndValue?` · ${money(t.ndValue)}`:''}</span></div>
     ${real&&real.n?`<div class="stat wide realrow"><span class="lbl">Real 24 hours · from the log’s times</span>
-      ${real.final?`<span class="realv">${pc(real.pct)} <span class="d">${fmt(real.ok)} of ${fmt(real.n)} pallets received ${fmtShort(t.day)} left the dock within 24 hours${real.exc?` · ${fmt(real.exc)} excused`:''}${real.late?` · ${fmt(real.late)} took longer`:''}</span></span>
+      ${real.final?`<span class="realv">${pc(real.pct)} <span class="d">${fmt(real.ok)} of ${fmt(real.n-real.exc)} pallets received ${fmtShort(t.day)} left the dock within 24 hours${real.exc?` · ${fmt(real.exc)} exception${real.exc===1?'':'s'} not counted`:''}${real.late?` · ${fmt(real.late)} took longer`:''}</span></span>
         <span class="d">The morning report can only see the dock at about 3 AM, so it counts pallets put away later that morning as missed. This uses the time each pallet actually left.</span>`
-      :`<span class="realv"><span class="prelim">Preliminary</span> <span class="d">${fmt(real.ok+real.exc)} of ${fmt(real.n)} pallets received ${fmtShort(t.day)} are already off the dock in time. The other ${fmt(real.pending)} finish when ${fmtShort(nextWorkday(t.day))}’s transaction history is loaded.</span></span>`}
+      :`<span class="realv"><span class="prelim">Preliminary</span> <span class="d">${fmt(real.ok)} of ${fmt(real.n-real.exc)} pallets received ${fmtShort(t.day)} are already off the dock in time. The other ${fmt(real.pending)} finish when ${fmtShort(nextWorkday(t.day))}’s transaction history is loaded.</span></span>`}
     </div>`:''}
     <div class="stat wide" style="gap:10px">
-      <div class="split" role="img" aria-label="${fmt(t.done)} put away, ${fmt(t.excused)} exceptions, ${fmt(t.notDone)} not done">${t.opps?`<i class="p" style="width:${t.done/t.opps*100}%"></i><i class="x" style="width:${t.excused/t.opps*100}%"></i><i class="l" style="width:${t.notDone/t.opps*100}%"></i>`:''}</div>
+      <div class="split" role="img" aria-label="${fmt(t.done)} put away, ${fmt(t.excused)} exceptions, ${fmt(t.notDone)} not done">${t.all?`<i class="p" style="width:${t.done/t.all*100}%"></i><i class="x" style="width:${t.excused/t.all*100}%"></i><i class="l" style="width:${t.notDone/t.all*100}%"></i>`:''}</div>
       <div class="legend">
         <span><span class="sw" style="background:var(--good)"></span>Put away <b>${fmt(t.done)}</b></span>
-        ${t.excused?`<span><span class="sw" style="background:var(--info)"></span>Exceptions <b>${fmt(t.excused)}</b></span>`:''}
+        ${t.excused?`<span><span class="sw" style="background:var(--info)"></span>Exceptions (not counted) <b>${fmt(t.excused)}</b></span>`:''}
         <span><span class="sw" style="background:var(--bad)"></span>Not done <b>${fmt(t.notDone)}</b></span>
         <span>Dock to stock ${pc(t.pct)} <span class="dim">goal ${GOAL}%</span></span>
         ${t.shipped?`<span>Shipped off site, not counted: <b>${fmt(t.shipped)}</b> pallet${t.shipped===1?'':'s'}</span>`:''}
@@ -1171,7 +1174,7 @@ function exPanel(i){
     <select id="exs-${id}" aria-label="Which pallets"><option value="these">The ${free.length} pallet${free.length===1?'':'s'} on the dock now</option><option value="all">Every pallet of this item, new ones too</option></select>
     <select id="exu-${id}" aria-label="How long"><option value="open">Until put away or ended</option><option value="day">${fmtShort(day)} only</option></select>
     <button class="btn primary small" type="button" data-addex="${esc(i.item)}">Mark as exception</button></div>
-    <div class="dline" style="margin-top:0">Exception pallets count as good for the percentage. They stay on the dock list and keep their age, so you can see when the paperwork shows up.</div>`;
+    <div class="dline" style="margin-top:0">Exception pallets are left out of the opportunities, so they don’t count for or against the percentage. They stay on the dock list and keep their age, so you can see when the paperwork shows up.</div>`;
   return h+'</div>';
 }
 function renderExceptions(){
@@ -1237,7 +1240,7 @@ function renderRange(){
       <td class="n mono">${pc(t.pct)}</td><td class="n mono">${realChip(d.res.real)}</td><td>${state.dbState==='ready'?savedChip(d.day,t):''}</td></tr>`}).join('')
     :'<tr><td colspan="11" class="empty">No days to check yet. Each day needs the log and the next morning’s report.</td></tr>';
   const tot=graded.reduce((a,d)=>({r:a.r+d.res.t.received,o:a.o+d.res.t.opps,dn:a.dn+d.res.t.done,x:a.x+d.res.t.excused,nd:a.nd+d.res.t.notDone}),{r:0,o:0,dn:0,x:0,nd:0});
-  document.getElementById('rfoot').innerHTML=graded.length>1?`<tr><td>${graded.length} days</td><td></td><td class="n mono">${fmt(graded[0].res.t.carryIn)} <span class="dim" style="font-weight:400">to start</span></td><td class="n mono">${fmt(tot.r)}</td><td class="n mono">${fmt(tot.o)}</td><td class="n mono gd">${fmt(tot.dn)}</td><td class="n mono">${fmt(tot.x)}</td><td class="n mono bd">${fmt(tot.nd)}</td><td class="n mono">${tot.o?pc(Math.round((tot.dn+tot.x)/tot.o*100)):'—'}</td><td></td></tr>`:'';
+  document.getElementById('rfoot').innerHTML=graded.length>1?`<tr><td>${graded.length} days</td><td></td><td class="n mono">${fmt(graded[0].res.t.carryIn)} <span class="dim" style="font-weight:400">to start</span></td><td class="n mono">${fmt(tot.r)}</td><td class="n mono">${fmt(tot.o)}</td><td class="n mono gd">${fmt(tot.dn)}</td><td class="n mono">${fmt(tot.x)}</td><td class="n mono bd">${fmt(tot.nd)}</td><td class="n mono">${tot.o?pc(Math.round((tot.dn)/tot.o*100)):'—'}</td><td></td></tr>`:'';
   const saved=graded.filter(d=>state.history.some(h=>h.date===d.day)).length;
   const rs=document.getElementById('rangeSave');
   if(state.dbState!=='ready'){rs.innerHTML=`<span class="dim" style="font-size:13px">${state.dbState==='loading'?'Connecting to the daily log…':'The daily log isn’t available in this view.'}</span>`;return}
@@ -1249,7 +1252,7 @@ function renderHistory(){
   if(state.dbState!=='ready'){hb.innerHTML='<tr><td colspan="11" class="empty">The daily log isn’t available in this view. Open the page signed in to claude.ai to save and see days.</td></tr>';note.textContent='';return}
   const H=[...state.history].sort((a,b)=>b.date.localeCompare(a.date));
   if(!H.length){hb.innerHTML='<tr><td colspan="11" class="empty">No days saved yet. Load the log and the morning reports, then press Save. Each saved day’s not-done pallets carry into the next day.</td></tr>';note.textContent='';return}
-  const good=h=>h.done+(h.excused||0);
+  const good=h=>h.done;
   const tot=H.reduce((a,h)=>({o:a.o+h.opportunities,g:a.g+good(h)}),{o:0,g:0});
   note.textContent=`${H.length} day${H.length===1?'':'s'} saved · ${tot.o?Math.round(tot.g/tot.o*100):0}% overall`;
   const weeks=new Map();for(const h of H){const w=weekOf(h.date);if(!weeks.has(w))weeks.set(w,[]);weeks.get(w).push(h)}
@@ -1261,7 +1264,7 @@ function renderHistory(){
     rows.push(`<tr class="wk"><td colspan="3"><b>${w===thisWeek?'This week':'Week of '+fmtShort(w)}</b> <span class="dim">· ${list.length} day${list.length===1?'':'s'}</span>
         <span class="weekbtns">${w===thisWeek?'':`<button class="btn small" type="button" data-wk="${w}">${open?'Hide days':'Show days'}</button>`}<button class="btn small" type="button" data-dlwk="${w}">Download week</button></span></td>
       <td class="n mono"><b>${fmt(s.o)}</b></td><td class="n mono gd">${fmt(s.d)}</td><td class="n mono">${s.x?`<span class="xc">${fmt(s.x)}</span>`:'0'}</td><td class="n mono ${s.n?'bd':''}">${fmt(s.n)}</td>
-      <td class="n mono">${s.o?pc(Math.round((s.d+s.x)/s.o*100)):'—'}</td><td class="n mono">${realChip(weekReal(list))}</td><td colspan="2"></td></tr>`);
+      <td class="n mono">${s.o?pc(Math.round(s.d/s.o*100)):'—'}</td><td class="n mono">${realChip(weekReal(list))}</td><td colspan="2"></td></tr>`);
     if(open) for(const h of list)rows.push(histRow(h));
   }
   hb.innerHTML=rows.join('');
@@ -1271,7 +1274,7 @@ const monthOf=d=>d.slice(0,7);
 const monthName=m=>{const [y,mm]=m.split('-').map(Number);return new Date(y,mm-1,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})};
 function monthData(m){
   const days=state.history.filter(h=>monthOf(h.date)===m).sort((a,b)=>a.date.localeCompare(b.date));
-  const s=weekTotals(days), pct=s.o?Math.round((s.d+s.x)/s.o*1000)/10:null;
+  const s=weekTotals(days), pct=s.o?Math.round(s.d/s.o*1000)/10:null;
   const graded=days.filter(h=>h.pct!=null), met=graded.filter(h=>h.pct>=GOAL).length;
   const weeks=new Map();for(const h of days){const w=weekOf(h.date);if(!weeks.has(w))weeks.set(w,[]);weeks.get(w).push(h)}
   const end=m+'-31', start=m+'-01';
@@ -1294,7 +1297,7 @@ function renderMonth(){
   const D=monthData(state.month), p=D.pct==null?null:Math.round(D.pct);
   st.innerHTML=`<div class="stat ${p!=null&&p>=GOAL?'ok':p!=null?'bad':''}"><span class="lbl">Dock to stock</span><span class="v">${D.pct==null?'—':D.pct+'%'}</span><span class="d">Goal ${GOAL}%${D.real&&D.real.final?` · real 24 hrs ${D.real.pct}%`:''}</span></div>
     <div class="stat in"><span class="lbl">Days at goal</span><span class="v">${D.met} of ${D.graded.length}</span><span class="d">${D.worst?`Lowest: ${fmtShort(D.worst.date)} (${D.worst.pct}%)`:'—'}</span></div>
-    <div class="stat ok"><span class="lbl">Pallets put away</span><span class="v">${fmt(D.s.d+D.s.x)}</span><span class="d">of ${fmt(D.s.o)} · ${fmt(D.s.x)} as exceptions</span></div>
+    <div class="stat ok"><span class="lbl">Put away in 24 hrs</span><span class="v">${fmt(D.s.d)}</span><span class="d">of ${fmt(D.s.o)} opportunities · ${fmt(D.s.x)} exceptions left out</span></div>
     <div class="stat bad"><span class="lbl">Not done in 24 hrs</span><span class="v">${fmt(D.s.n)}</span><span class="d">${D.s.o?Math.round(D.s.n/D.s.o*1000)/10+'% of pallets':''}</span></div>`;
   note.textContent=`${D.days.length} day${D.days.length===1?'':'s'} saved in ${monthName(state.month)} · ${D.X.length} exception${D.X.length===1?'':'s'}. The Excel file has a summary page, every day, each week, the exceptions and their reasons, and the parts that sat too long.`;
 }
@@ -1307,18 +1310,18 @@ async function downloadMonth(m){
   const D=monthData(m), X=window.XLSX, wb=X.utils.book_new(), name=monthName(m);
   const rv=r=>!r||!r.n?'':r.final?r.pct/100:'waiting';
   // Days
-  const dh=['Day','Date','Carried in','Received','Opportunities','Done in 24 hrs','Exceptions','Not done','Dock to stock %','Met 98% goal?','Real 24 hrs %'];
+  const dh=['Day','Date','Carried in','Received','Opportunities','Done in 24 hrs','Exceptions (not counted)','Not done','Dock to stock %','Met 98% goal?','Real 24 hrs %'];
   const drows=D.days.map((h,i)=>{const r=i+2;return [new Date(h.date+'T12:00').toLocaleDateString(undefined,{weekday:'short'}),h.date,h.carryIn,h.received,h.opportunities,h.done,h.excused||0,h.notDone,
-    {f:`IF(E${r}=0,"",(F${r}+G${r})/E${r})`},{f:`IF(I${r}="","",IF(I${r}>=${GOAL/100},"Yes","No"))`},rv(h.real)]});
+    {f:`IF(E${r}=0,"",F${r}/E${r})`},{f:`IF(I${r}="","",IF(I${r}>=${GOAL/100},"Yes","No"))`},rv(h.real)]});
   const n=D.days.length+1, tr=n+1;
-  const dws=X.utils.aoa_to_sheet([dh,...drows,['Month total','','',{f:`SUM(D2:D${n})`},{f:`SUM(E2:E${n})`},{f:`SUM(F2:F${n})`},{f:`SUM(G2:G${n})`},{f:`SUM(H2:H${n})`},{f:`IF(E${tr}=0,"",(F${tr}+G${tr})/E${tr})`},{f:`COUNTIF(J2:J${n},"Yes")&" of "&COUNTA(B2:B${n})&" days"`},rv(D.real)]]);
+  const dws=X.utils.aoa_to_sheet([dh,...drows,['Month total','','',{f:`SUM(D2:D${n})`},{f:`SUM(E2:E${n})`},{f:`SUM(F2:F${n})`},{f:`SUM(G2:G${n})`},{f:`SUM(H2:H${n})`},{f:`IF(E${tr}=0,"",F${tr}/E${tr})`},{f:`COUNTIF(J2:J${n},"Yes")&" of "&COUNTA(B2:B${n})&" days"`},rv(D.real)]]);
   // "Carried in" isn't summed: the same pallet carries from day to day.
   for(let r=2;r<=tr;r++){for(const c of ['I','K']){const a=dws[c+r];if(a)a.z='0.0%'}}
-  dws['!cols']=[{wch:6},{wch:11},{wch:11},{wch:10},{wch:13},{wch:14},{wch:11},{wch:10},{wch:15},{wch:16},{wch:14}];
+  dws['!cols']=[{wch:6},{wch:11},{wch:11},{wch:10},{wch:13},{wch:14},{wch:22},{wch:10},{wch:15},{wch:16},{wch:14}];
   // Weeks
-  const wh=['Week of','Days saved','Opportunities','Done in 24 hrs','Exceptions','Not done','Dock to stock %'];
+  const wh=['Week of','Days saved','Opportunities','Done in 24 hrs','Exceptions (not counted)','Not done','Dock to stock %'];
   const W=[...D.weeks.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
-  const wws=X.utils.aoa_to_sheet([wh,...W.map(([w,l],i)=>{const t=weekTotals(l),r=i+2;return [w,l.length,t.o,t.d,t.x,t.n,{f:`IF(C${r}=0,"",(D${r}+E${r})/C${r})`}]})]);
+  const wws=X.utils.aoa_to_sheet([wh,...W.map(([w,l],i)=>{const t=weekTotals(l),r=i+2;return [w,l.length,t.o,t.d,t.x,t.n,{f:`IF(C${r}=0,"",D${r}/C${r})`}]})]);
   for(let r=2;r<=W.length+1;r++){const a=wws['G'+r];if(a)a.z='0.0%'}
   wws['!cols']=[{wch:12},{wch:11},{wch:13},{wch:14},{wch:11},{wch:10},{wch:15}];
   // Exceptions + reasons
@@ -1333,7 +1336,7 @@ async function downloadMonth(m){
   const T=`'Days'!`;
   const sum=[[`Dock to stock: ${name}`],[],
     ['Dock to stock %',{f:`${T}I${tr}`}],['Goal',GOAL/100],['Met the goal?',{f:`IF(B3="","",IF(B3>=B4,"Yes","No"))`}],
-    ['Days at goal',{f:`${T}J${tr}`}],['Pallets to put away',{f:`${T}E${tr}`}],['Put away in 24 hrs',{f:`${T}F${tr}`}],['Excused (exceptions)',{f:`${T}G${tr}`}],['Not done in 24 hrs',{f:`${T}H${tr}`}],
+    ['Days at goal',{f:`${T}J${tr}`}],['Pallets to put away',{f:`${T}E${tr}`}],['Put away in 24 hrs',{f:`${T}F${tr}`}],['Exceptions (left out of opportunities)',{f:`${T}G${tr}`}],['Not done in 24 hrs',{f:`${T}H${tr}`}],
     ['Real 24 hrs % (from the log’s times)',rv(D.real)],
     ['Best day',D.best?`${D.best.date} (${D.best.pct}%)`:''],['Lowest day',D.worst?`${D.worst.date} (${D.worst.pct}%)`:''],[],
     ['Exceptions by reason','Count'],...(rs.length?rs.map(r=>[r[0],r[1]]):[['None','']]),[],
@@ -1353,9 +1356,9 @@ const GOAL=98;
 const band=p=>p==null?'':p>=98?'g':p>=85?'y':p>=65?'o':'r';
 const pc=p=>p==null?'—':`<span class="pc ${band(p)}">${p}%</span>`;
 /* Real 24-hour result: the % once the next day's log is in, or how many are still waiting on it. */
-const realChip=r=>!r||!r.n?'<span class="dim">—</span>':r.final?pc(r.pct):`<span class="dim" title="Finishes when the next work day's transaction history is loaded">${fmt(r.ok+r.exc)} of ${fmt(r.n)} so far</span>`;
+const realChip=r=>!r||!r.n?'<span class="dim">—</span>':r.final?pc(r.pct):`<span class="dim" title="Finishes when the next work day's transaction history is loaded">${fmt(r.ok)} of ${fmt(r.n-r.exc)} so far</span>`;
 const BAND_RGB={g:[0,150,0],y:[196,160,0],o:[230,120,20],r:[205,45,45]};
-function weekReal(list){const R=list.map(h=>h.real).filter(r=>r&&r.n);if(!R.length)return null;const n=R.reduce((a,r)=>a+r.n,0),g=R.reduce((a,r)=>a+r.ok+r.exc,0),p=R.reduce((a,r)=>a+r.pending,0);return {n,ok:g,exc:0,pending:p,final:p===0,pct:p===0&&n?Math.round(g/n*100):null}}
+function weekReal(list){const R=list.map(h=>h.real).filter(r=>r&&r.n);if(!R.length)return null;const n=R.reduce((a,r)=>a+r.n-r.exc,0),g=R.reduce((a,r)=>a+r.ok,0),p=R.reduce((a,r)=>a+r.pending,0);return {n,ok:g,exc:0,pending:p,final:p===0,pct:p===0&&n?Math.round(g/n*100):null}}
 function weekTotals(list){return list.reduce((a,h)=>({o:a.o+h.opportunities,d:a.d+h.done,x:a.x+(h.excused||0),n:a.n+h.notDone}),{o:0,d:0,x:0,n:0})}
 function todayKey(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 // Download week: a zip with a one-page PDF summary for a manager, the days as a spreadsheet (CSV), and the
@@ -1364,7 +1367,7 @@ async function downloadWeek(w){
   const end=addDays(w,6), days=state.history.filter(h=>weekOf(h.date)===w).sort((a,b)=>a.date.localeCompare(b.date));
   if(!days.length) return;
   if(!window.JSZip||!window.jspdf){toast("The download maker didn't load. Reload the page and try again");return}
-  const s=weekTotals(days), pct=s.o?Math.round((s.d+s.x)/s.o*100):null;
+  const s=weekTotals(days), pct=s.o?Math.round(s.d/s.o*100):null;
   const X=state.exceptions.filter(e=>e.from<=end&&(!e.to||e.to>=w));
   const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
   const wr=weekReal(days),rv=r=>!r||!r.n?'':r.final?r.pct:'pending';
@@ -1382,7 +1385,7 @@ async function downloadWeek(w){
   doc.setFont('helvetica','bold'); doc.setFontSize(40); doc.setTextColor(...(BAND_RGB[band(pct)]||INK)); doc.text(pct==null?'—':pct+'%',M,140);
   doc.setFontSize(10); doc.setTextColor(...MU); doc.text(`Goal ${GOAL}%`,M,156);
   doc.setFont('helvetica','normal'); doc.setFontSize(11); doc.setTextColor(...INK);
-  doc.text(`${s.o} pallets to put away · ${s.d} put away in time · ${s.x} excused · ${s.n} not done`,M+120,132);
+  doc.text(`${s.o} pallets to put away · ${s.d} put away in time · ${s.n} not done · ${s.x} exceptions (not counted)`,M+120,132);
   if(wr){doc.setTextColor(...MU);doc.text(wr.final?`Real 24 hours, from the log's times: ${wr.pct}% of ${wr.n} pallets received left the dock within 24 hours.`:`Real 24 hours, from the log's times: ${wr.ok} of ${wr.n} received pallets in time so far (${wr.pending} waiting on the next day's history).`,M+120,148);doc.setTextColor(...INK)}
   let y=176; const cols=[['Day',M,'left'],['Carried in',250,'right'],['Received',318,'right'],['To put away',398,'right'],['Done',448,'right'],['Excused',500,'right'],['Not done',552,'right'],['%',W-M+8,'right']];
   doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(...MU); cols.forEach(([t,x,a])=>doc.text(t.toUpperCase(),x,y,{align:a})); y+=7; doc.setDrawColor(...LN); doc.line(M,y,W-M,y); y+=16;
@@ -1442,7 +1445,7 @@ function render(){
 /* ---------- Saving ---------- */
 function recordOf(t,day,repName,res){
   const desc={};for(const c of t.carryOut)if(c.desc)desc[c.item]=c.desc;
-  return {date:day,savedAt:new Date().toISOString(),carryIn:t.carryIn,received:t.received,opportunities:t.opps,done:t.done,excused:t.excused,notDone:t.notDone,
+  return {v:2,date:day,savedAt:new Date().toISOString(),carryIn:t.carryIn,received:t.received,opportunities:t.opps,done:t.done,excused:t.excused,notDone:t.notDone,
     pct:t.pct,firstDay:t.first,estimated:t.est,recvFile:state.files.recv.name||'',dockFile:repName||state.files.dock.name||'',
     scope:state.scope?{sub:state.scope.sub,locs:[...state.scope.locs]}:null,
     carry:t.carryOut.map(c=>[c.item,c.lpn,c.qty,c.since]),desc,
@@ -1518,7 +1521,12 @@ renderWatch();
     if(!db){state.dbState='off';render();return}
     state.db=db;
     db.collection('days').orderBy('date','desc').limit(400).onSnapshot(snap=>{
-      state.history=snap.docs.map(d=>d.data()).filter(h=>h&&h.date);state.dbState='ready';render();
+      state.history=snap.docs.map(d=>d.data()).filter(h=>h&&h.date).map(h=>{
+        if(h.v===2) return h;
+        const o=(h.done||0)+(h.notDone||0);
+        const real=h.real&&h.real.n?{...h.real,pct:h.real.final&&h.real.n-h.real.exc>0?Math.round(h.real.ok/(h.real.n-h.real.exc)*100):null}:h.real;
+        return {...h,opportunities:o,pct:o?Math.round(h.done/o*100):null,real};
+      });state.dbState='ready';render();
     },()=>{state.dbState='off';render()});
     db.doc('watch/list').onSnapshot(snap=>{const d=snap.exists?snap.data():null;state.watch=d?{...d}:null;if(!(document.activeElement&&document.activeElement.id==='watchNote'))renderWatch();render()},()=>{});
     db.collection('log').limit(400).onSnapshot(snap=>{
