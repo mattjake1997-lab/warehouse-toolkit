@@ -1352,6 +1352,11 @@ function monthData(m){
       if(n) XR.push({date:h.date,item:e.item,desc:e.desc||'',reason:e.reason,note:e.note||'',n});
     }
   }
+  // When each one left the dock: the first saved day, from that date on, whose end-of-day dock list no longer has
+  // that part (it was gone by the next morning's report). Still there on the last saved day: "still on the dock".
+  const H=[...state.history].sort((a,b)=>a.date.localeCompare(b.date));
+  const leftOf=(item,from)=>{for(const h of H){if(h.date<from||!h.carry)continue;if(!h.carry.some(c=>c[0]===item))return h.date}return null};
+  for(const r of XR){ r.left=leftOf(r.item,r.date); r.lastSaved=H.length?H[H.length-1].date:null; }
   const X=XR;
   const reasons=new Map();for(const e of XR)reasons.set(e.reason,(reasons.get(e.reason)||0)+e.n);
   // Parts not put away in 24 hrs: saved with each day; for older days, the pallets left on the dock that no exception covered.
@@ -1443,9 +1448,10 @@ async function downloadMonthStyled(m){
   [...D.weeks.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([w,l],i)=>{const t=weekTotals(l),n=i+2;
     const r=wk.addRow([new Date(w+'T00:00:00Z'),l.length,t.o,t.d,t.n,{formula:`IF(N(C${n})=0,"",(C${n}-E${n})/C${n})`},t.x]); r.getCell(1).numFmt='m/d/yyyy'; r.getCell(6).numFmt='0.00%'; r.eachCell(c=>c.border=box)});
   // Exceptions
-  const xs=wb.addWorksheet('Exceptions'); xs.columns=[{header:'Date',width:12},{header:'Item',width:10},{header:'Description',width:44},{header:'Reason',width:24},{header:'Note',width:30},{header:'Pallets excused',width:15}];
-  head(xs,xs.getRow(1)); D.X.forEach(e=>{const r=xs.addRow([new Date(e.date+'T00:00:00Z'),e.item,e.desc||'',e.reason,e.note||'',e.n]);r.getCell(1).numFmt='m/d/yyyy';r.eachCell(c=>c.border=box)});
-  if(D.X.length){const r=xs.addRow(['Total','','','','',{formula:`SUM(F2:F${D.X.length+1})`}]);r.font={bold:true};r.eachCell({includeEmpty:true},c=>{c.border=box;c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}})}
+  const xs=wb.addWorksheet('Exceptions'); xs.columns=[{header:'Date',width:12},{header:'Item',width:10},{header:'Description',width:44},{header:'Reason',width:24},{header:'Note',width:30},{header:'Pallets excused',width:15},{header:'Left the dock',width:16}];
+  head(xs,xs.getRow(1)); D.X.forEach(e=>{const r=xs.addRow([new Date(e.date+'T00:00:00Z'),e.item,e.desc||'',e.reason,e.note||'',e.n,e.left?new Date(e.left+'T00:00:00Z'):'Still on the dock']);r.getCell(1).numFmt='m/d/yyyy';if(e.left)r.getCell(7).numFmt='m/d/yyyy';else r.getCell(7).font={color:{argb:'FFB45309'},bold:true};r.eachCell(c=>c.border=box)});
+  if(D.X.length){xs.getCell(`I2`).value=`Left the dock = the day it was gone by the next morning's report (from the saved days${D.X[0].lastSaved?`, last saved ${mdy(new Date(D.X[0].lastSaved+'T12:00'))}`:''}).`;xs.getCell('I2').font={italic:true,color:{argb:'FF666666'}};}
+  if(D.X.length){const r=xs.addRow(['Total','','','','',{formula:`SUM(F2:F${D.X.length+1})`},'']);r.font={bold:true};r.eachCell({includeEmpty:true},c=>{c.border=box;c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}})}
   // Parts not done
   const ps=wb.addWorksheet('Parts not done'); ps.columns=[{header:'Item',width:10},{header:'Description',width:44},{header:'Pallet-days NOT put away within 24',width:32},{header:'Days it happened',width:16}];
   head(ps,ps.getRow(1)); P.forEach(([it,p])=>ps.addRow([it,p.desc,p.n,p.days]).eachCell(c=>c.border=box));
@@ -1474,7 +1480,7 @@ async function downloadMonthBasic(m){
   for(let r=2;r<=W.length+1;r++){const a=wws['G'+r];if(a)a.z='0.0%'}
   wws['!cols']=[{wch:12},{wch:11},{wch:13},{wch:14},{wch:11},{wch:10},{wch:15}];
   // Exceptions + reasons
-  const xws=X.utils.aoa_to_sheet([['Date','Item','Description','Reason','Note','Pallets excused'],...D.X.map(e=>[e.date,e.item,e.desc||'',e.reason,e.note||'',e.n])]);
+  const xws=X.utils.aoa_to_sheet([['Date','Item','Description','Reason','Note','Pallets excused','Left the dock'],...D.X.map(e=>[e.date,e.item,e.desc||'',e.reason,e.note||'',e.n,e.left||'Still on the dock'])]);
   xws['!cols']=[{wch:10},{wch:40},{wch:24},{wch:30},{wch:11},{wch:11},{wch:13}];
   const rs=[...D.reasons.entries()].sort((a,b)=>b[1]-a[1]);
   // Parts that sat too long
