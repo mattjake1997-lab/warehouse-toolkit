@@ -153,8 +153,12 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
   });
   $("restoreFile").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
     try{const b=JSON.parse(await f.text());const n=Object.keys((b&&b.docs)||{}).length;
-      if(!confirm("Restore "+n+" saved records from “"+f.name+"”?\n\nOK = replace everything saved now with the backup · Cancel = do nothing"))return;
-      await R.importAll(b,{replace:true});toast("Restored "+n+" records.");setTimeout(()=>location.reload(),800)}
+      // Adding is the safe choice: what's saved now stays, and only records in the backup are added or updated.
+      let replace=false;
+      if(!confirm("Add "+n+" saved records from “"+f.name+"”?\n\nOK = add them to what's saved now (everything else stays) · Cancel = other choices")){
+        if(!confirm("Replace EVERYTHING saved now with the backup?\n\nOK = replace (anything not in the backup is deleted) · Cancel = do nothing"))return;
+        replace=true;}
+      await R.importAll(b,{replace});toast((replace?"Restored ":"Added ")+n+" records.");setTimeout(()=>location.reload(),800)}
     catch(err){toast(err.message||"Couldn't read that backup.")}});
   $("settingsFile2").addEventListener("change",e=>{const dt=new DataTransfer();if(e.target.files[0])dt.items.add(e.target.files[0]);$("settingsFile").files=dt.files;$("settingsFile").dispatchEvent(new Event("change"))});
   $("settingsFile").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
