@@ -1282,9 +1282,27 @@ function monthData(m){
   const graded=days.filter(h=>h.pct!=null), met=graded.filter(h=>h.pct>=GOAL).length;
   const weeks=new Map();for(const h of days){const w=weekOf(h.date);if(!weeks.has(w))weeks.set(w,[]);weeks.get(w).push(h)}
   const end=m+'-31', start=m+'-01';
-  const X=state.exceptions.filter(e=>e.from<=end&&(!e.to||e.to>=start));
-  const reasons=new Map();for(const e of X)reasons.set(e.reason,(reasons.get(e.reason)||0)+1);
-  const parts=new Map();for(const h of days)for(const [it,n] of (h.ndItems||[])){const p=parts.get(it)||{n:0,days:0,desc:(h.desc&&h.desc[it])||''};p.n+=n;p.days++;parts.set(it,p)}
+  // Exceptions: one line per day and part that had pallets excused, as saved with that day. Days saved before
+  // this was recorded use the exceptions that are on file now.
+  const exOn=(e,d,item,lpn)=>e.item===item&&e.from<=d&&(!e.to||e.to>=d)&&(!lpn||!e.lpns||!e.lpns.length||e.lpns.includes(lpn));
+  const XR=[];
+  for(const h of days){
+    if(h.excList){ for(const [item,reason,note,n] of h.excList) XR.push({date:h.date,item,desc:(h.desc&&h.desc[item])||'',reason,note,n}); continue; }
+    if(!h.excused) continue;
+    for(const e of state.exceptions.filter(e=>e.from<=h.date&&(!e.to||e.to>=h.date))){
+      const n=(h.carry||[]).filter(c=>exOn(e,h.date,c[0],c[1]||'(loose)')).length;
+      if(n) XR.push({date:h.date,item:e.item,desc:e.desc||'',reason:e.reason,note:e.note||'',n});
+    }
+  }
+  const X=XR;
+  const reasons=new Map();for(const e of XR)reasons.set(e.reason,(reasons.get(e.reason)||0)+e.n);
+  // Parts not put away in 24 hrs: saved with each day; for older days, the pallets left on the dock that no exception covered.
+  const parts=new Map();
+  for(const h of days){
+    let list=h.ndItems;
+    if(!list&&h.notDone){ const c=new Map(); for(const [item,lpn] of (h.carry||[])){ if(state.exceptions.some(e=>exOn(e,h.date,item,lpn||'(loose)')))continue; c.set(item,(c.get(item)||0)+1); } list=[...c.entries()]; }
+    for(const [it,n] of (list||[])){const p=parts.get(it)||{n:0,days:0,desc:(h.desc&&h.desc[it])||''};p.n+=n;p.days++;parts.set(it,p)}
+  }
   const real=weekReal(days);
   const best=graded.length?graded.reduce((a,h)=>h.pct>a.pct?h:a):null, worst=graded.length?graded.reduce((a,h)=>h.pct<a.pct?h:a):null;
   return {m,days,s,pct,graded,met,weeks,X,reasons,parts,real,best,worst};
@@ -1310,7 +1328,7 @@ function renderMonth(){
     <div class="stat in"><span class="lbl">Days at goal</span><span class="v">${D.met} of ${D.graded.length}</span><span class="d">${D.worst?`Lowest: ${fmtShort(D.worst.date)} (${D.worst.pct}%)`:'—'}</span></div>
     <div class="stat ok"><span class="lbl">Put away within 24</span><span class="v">${fmt(D.s.d)}</span><span class="d">of ${fmt(D.s.o)} opportunities · ${fmt(D.s.x)} exceptions left out</span></div>
     <div class="stat bad"><span class="lbl">NOT put away within 24</span><span class="v">${fmt(D.s.n)}</span><span class="d">${D.s.o?Math.round(D.s.n/D.s.o*1000)/10+'% of pallets':''}</span></div>`;
-  note.textContent=`${D.days.length} day${D.days.length===1?'':'s'} saved in ${monthName(state.month)} · ${D.X.length} exception${D.X.length===1?'':'s'}. The Excel file opens on this same tracking sheet (with a Comments column to fill in), then a summary, each week, the exceptions and the parts that sat too long.`;
+  note.textContent=`${D.days.length} day${D.days.length===1?'':'s'} saved in ${monthName(state.month)} · ${fmt(D.s.x)} pallet${D.s.x===1?'':'s'} excused. The Excel file opens on this same tracking sheet (with a Comments column to fill in), then a summary, each week, the exceptions and the parts that sat too long.`;
   // The tracking sheet, laid out like the monthly sheet: Opportunity = put away + not put away (exceptions left out).
   const R=monthRows(state.month), v=(a,b)=>a?((a-b)/a*100).toFixed(2)+'%':'';
   const T=R.reduce((a,r)=>r.h?{o:a.o+r.h.opportunities,d:a.d+r.h.done,n:a.n+r.h.notDone,x:a.x+(r.h.excused||0)}:a,{o:0,d:0,n:0,x:0});
@@ -1356,19 +1374,20 @@ async function downloadMonthStyled(m){
   S('Opportunities',{formula:`Tracking!B${f}`}); S('Put away within 24',{formula:`Tracking!C${f}`}); S('NOT put away within 24',{formula:`Tracking!D${f}`}); S('Exceptions (not counted)',{formula:`Tracking!G${f}`});
   if(D.real&&D.real.final) S('Real 24 hrs % (from the log’s times)',D.real.pct/100,'0%');
   S('Best day',D.best?`${mdy(new Date(D.best.date+'T12:00'))} (${D.best.pct}%)`:''); S('Lowest day',D.worst?`${mdy(new Date(D.worst.date+'T12:00'))} (${D.worst.pct}%)`:'');
-  sm.addRow([]); head(sm,sm.addRow(['Exceptions by reason','Count']));
+  sm.addRow([]); head(sm,sm.addRow(['Exceptions by reason','Pallets excused']));
   const rs=[...D.reasons.entries()].sort((a,b)=>b[1]-a[1]); (rs.length?rs:[['None','']]).forEach(r=>sm.addRow(r).eachCell(c=>c.border=box));
   sm.addRow([]); head(sm,sm.addRow(['Parts most often NOT put away within 24','Pallet-days']));
   const P=[...D.parts.entries()].sort((a,b)=>b[1].n-a[1].n);
-  (P.length?P.slice(0,5).map(([it,p])=>[`${it}${p.desc?' · '+p.desc.slice(0,40):''}`,p.n]):[[D.days.some(h=>h.ndItems)?'None':'Shows for days saved from now on','']]).forEach(r=>sm.addRow(r).eachCell(c=>c.border=box));
+  (P.length?P.slice(0,5).map(([it,p])=>[`${it}${p.desc?' · '+p.desc.slice(0,40):''}`,p.n]):[[D.days.some(h=>h.ndItems)?'None':'None','']]).forEach(r=>sm.addRow(r).eachCell(c=>c.border=box));
   // Weeks
   const wk=wb.addWorksheet('Weeks'); wk.columns=[{header:'Week of',width:12},{header:'Days saved',width:11},{header:'Opportunity',width:12},{header:'Put Away within 24',width:19},{header:'NOT put away within 24',width:23},{header:'variance',width:10},{header:'Exception Count',width:16}];
   head(wk,wk.getRow(1));
   [...D.weeks.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([w,l],i)=>{const t=weekTotals(l),n=i+2;
     const r=wk.addRow([new Date(w+'T00:00:00Z'),l.length,t.o,t.d,t.n,{formula:`IF(N(C${n})=0,"",(C${n}-E${n})/C${n})`},t.x]); r.getCell(1).numFmt='m/d/yyyy'; r.getCell(6).numFmt='0.00%'; r.eachCell(c=>c.border=box)});
   // Exceptions
-  const xs=wb.addWorksheet('Exceptions'); xs.columns=[{header:'Item',width:10},{header:'Description',width:40},{header:'Reason',width:24},{header:'Note',width:30},{header:'From',width:11},{header:'Until',width:11},{header:'Pallets',width:9}];
-  head(xs,xs.getRow(1)); D.X.forEach(e=>xs.addRow([e.item,e.desc||'',e.reason,e.note||'',e.from,e.to||'still open',(e.lpns||[]).length]).eachCell(c=>c.border=box));
+  const xs=wb.addWorksheet('Exceptions'); xs.columns=[{header:'Date',width:12},{header:'Item',width:10},{header:'Description',width:44},{header:'Reason',width:24},{header:'Note',width:30},{header:'Pallets excused',width:15}];
+  head(xs,xs.getRow(1)); D.X.forEach(e=>{const r=xs.addRow([new Date(e.date+'T00:00:00Z'),e.item,e.desc||'',e.reason,e.note||'',e.n]);r.getCell(1).numFmt='m/d/yyyy';r.eachCell(c=>c.border=box)});
+  if(D.X.length){const r=xs.addRow(['Total','','','','',{formula:`SUM(F2:F${D.X.length+1})`}]);r.font={bold:true};r.eachCell({includeEmpty:true},c=>{c.border=box;c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}})}
   // Parts not done
   const ps=wb.addWorksheet('Parts not done'); ps.columns=[{header:'Item',width:10},{header:'Description',width:44},{header:'Pallet-days NOT put away within 24',width:32},{header:'Days it happened',width:16}];
   head(ps,ps.getRow(1)); P.forEach(([it,p])=>ps.addRow([it,p.desc,p.n,p.days]).eachCell(c=>c.border=box));
@@ -1397,7 +1416,7 @@ async function downloadMonthBasic(m){
   for(let r=2;r<=W.length+1;r++){const a=wws['G'+r];if(a)a.z='0.0%'}
   wws['!cols']=[{wch:12},{wch:11},{wch:13},{wch:14},{wch:11},{wch:10},{wch:15}];
   // Exceptions + reasons
-  const xws=X.utils.aoa_to_sheet([['Item','Description','Reason','Note','From','Until','Pallets (LPNs)'],...D.X.map(e=>[e.item,e.desc||'',e.reason,e.note||'',e.from,e.to||'still open',(e.lpns||[]).length])]);
+  const xws=X.utils.aoa_to_sheet([['Date','Item','Description','Reason','Note','Pallets excused'],...D.X.map(e=>[e.date,e.item,e.desc||'',e.reason,e.note||'',e.n])]);
   xws['!cols']=[{wch:10},{wch:40},{wch:24},{wch:30},{wch:11},{wch:11},{wch:13}];
   const rs=[...D.reasons.entries()].sort((a,b)=>b[1]-a[1]);
   // Parts that sat too long
@@ -1412,7 +1431,7 @@ async function downloadMonthBasic(m){
     ['Real 24 hrs % (from the log’s times)',rv(D.real)],
     ['Best day',D.best?`${D.best.date} (${D.best.pct}%)`:''],['Lowest day',D.worst?`${D.worst.date} (${D.worst.pct}%)`:''],[],
     ['Exceptions by reason','Count'],...(rs.length?rs.map(r=>[r[0],r[1]]):[['None','']]),[],
-    ['Parts most often not done in 24 hrs','Pallet-days'],...(P.length?P.slice(0,5).map(([it,p])=>[`${it}${p.desc?' · '+p.desc.slice(0,40):''}`,p.n]):[[D.days.some(h=>h.ndItems)?'None':'Shows for days saved from now on','']])];
+    ['Parts most often not done in 24 hrs','Pallet-days'],...(P.length?P.slice(0,5).map(([it,p])=>[`${it}${p.desc?' · '+p.desc.slice(0,40):''}`,p.n]):[[D.days.some(h=>h.ndItems)?'None':'None','']])];
   const sws=X.utils.aoa_to_sheet(sum);
   for(const c of ['B3','B4','B11']){if(sws[c]&&typeof sws[c].v!=='string')sws[c].z='0.0%'} if(sws.B3)sws.B3.z='0.0%';
   sws['!cols']=[{wch:44},{wch:22}];
@@ -1521,7 +1540,9 @@ function recordOf(t,day,repName,res){
     pct:t.pct,firstDay:t.first,estimated:t.est,recvFile:state.files.recv.name||'',dockFile:repName||state.files.dock.name||'',
     scope:state.scope?{sub:state.scope.sub,locs:[...state.scope.locs]}:null,
     carry:t.carryOut.map(c=>[c.item,c.lpn,c.qty,c.since]),desc,
-    ndItems:(last.items||[]).filter(i=>i.nd&&i.nd.length).map(i=>[i.item,i.nd.length]),
+    ndItems:((res&&res.items)||last.items||[]).filter(i=>i.nd&&i.nd.length).map(i=>[i.item,i.nd.length]),
+    excList:(()=>{const g=new Map();for(const i of ((res&&res.items)||last.items||[]))for(const p of (i.exc||[])){const e=p.exc;if(!e)continue;
+      const k=(e.id||'')+'|'+i.item;const o=g.get(k)||[i.item,e.reason||'',e.note||'',0,e.from||'',e.to||''];o[3]++;g.set(k,o)}return [...g.values()]})(),
     ...(res&&res.real?{real:res.real,realP:res.realIn.pallets.map(p=>[p.item,p.lpn,p.qty,p.t]),realO:res.realIn.opening.map(o=>[o.item,o.lpn,o.qty])}:{})};
 }
 async function saveDay(){
