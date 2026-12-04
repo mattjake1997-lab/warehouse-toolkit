@@ -136,6 +136,8 @@ tr.wk td{background:var(--bg);border-top:2px solid var(--line)}
 .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .savebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.mbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#monthStats .stat .v{font-size:40px}
 .tools .l,.tools .r{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel);flex-wrap:wrap}
 .seg button{font:inherit;font-size:13px;font-weight:600;border:0;background:none;color:var(--muted);padding:7px 12px;cursor:pointer}
@@ -332,6 +334,15 @@ tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
         <tbody id="xbody"></tbody>
       </table>
     </div>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:12px" id="monthSec">
+    <div class="tools">
+      <h2 class="sec">Monthly tracking</h2>
+      <span class="mbtns"><select id="monthPick" aria-label="Month"></select><button class="btn" type="button" id="dlMonth">Download month (Excel)</button></span>
+    </div>
+    <div class="summary" id="monthStats"></div>
+    <p class="dim" style="margin:0;font-size:13px" id="monthNote"></p>
   </section>
 
   <section style="display:flex;flex-direction:column;gap:12px">
@@ -1255,6 +1266,88 @@ function renderHistory(){
   }
   hb.innerHTML=rows.join('');
 }
+/* Monthly tracking: everything for the monthly meeting, from the saved days. */
+const monthOf=d=>d.slice(0,7);
+const monthName=m=>{const [y,mm]=m.split('-').map(Number);return new Date(y,mm-1,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})};
+function monthData(m){
+  const days=state.history.filter(h=>monthOf(h.date)===m).sort((a,b)=>a.date.localeCompare(b.date));
+  const s=weekTotals(days), pct=s.o?Math.round((s.d+s.x)/s.o*1000)/10:null;
+  const graded=days.filter(h=>h.pct!=null), met=graded.filter(h=>h.pct>=GOAL).length;
+  const weeks=new Map();for(const h of days){const w=weekOf(h.date);if(!weeks.has(w))weeks.set(w,[]);weeks.get(w).push(h)}
+  const end=m+'-31', start=m+'-01';
+  const X=state.exceptions.filter(e=>e.from<=end&&(!e.to||e.to>=start));
+  const reasons=new Map();for(const e of X)reasons.set(e.reason,(reasons.get(e.reason)||0)+1);
+  const parts=new Map();for(const h of days)for(const [it,n] of (h.ndItems||[])){const p=parts.get(it)||{n:0,days:0,desc:(h.desc&&h.desc[it])||''};p.n+=n;p.days++;parts.set(it,p)}
+  const real=weekReal(days);
+  const best=graded.length?graded.reduce((a,h)=>h.pct>a.pct?h:a):null, worst=graded.length?graded.reduce((a,h)=>h.pct<a.pct?h:a):null;
+  return {m,days,s,pct,graded,met,weeks,X,reasons,parts,real,best,worst};
+}
+function renderMonth(){
+  const pick=document.getElementById('monthPick'),st=document.getElementById('monthStats'),note=document.getElementById('monthNote'),btn=document.getElementById('dlMonth');
+  const months=[...new Set(state.history.map(h=>monthOf(h.date)))].sort().reverse();
+  if(state.dbState!=='ready'||!months.length){pick.innerHTML='';pick.disabled=btn.disabled=true;
+    st.innerHTML=['Dock to stock','Days at goal','Pallets put away','Not done in 24 hrs'].map(l=>`<div class="stat"><span class="lbl">${l}</span><span class="v dim">—</span><span class="d">No saved days yet</span></div>`).join('');
+    note.textContent='Save days in the daily log and each month adds up here, ready for the monthly meeting.';return}
+  if(!state.month||!months.includes(state.month))state.month=months[0];
+  pick.disabled=btn.disabled=false;
+  pick.innerHTML=months.map(m=>`<option value="${m}"${m===state.month?' selected':''}>${monthName(m)}</option>`).join('');
+  const D=monthData(state.month), p=D.pct==null?null:Math.round(D.pct);
+  st.innerHTML=`<div class="stat ${p!=null&&p>=GOAL?'ok':p!=null?'bad':''}"><span class="lbl">Dock to stock</span><span class="v">${D.pct==null?'—':D.pct+'%'}</span><span class="d">Goal ${GOAL}%${D.real&&D.real.final?` · real 24 hrs ${D.real.pct}%`:''}</span></div>
+    <div class="stat in"><span class="lbl">Days at goal</span><span class="v">${D.met} of ${D.graded.length}</span><span class="d">${D.worst?`Lowest: ${fmtShort(D.worst.date)} (${D.worst.pct}%)`:'—'}</span></div>
+    <div class="stat ok"><span class="lbl">Pallets put away</span><span class="v">${fmt(D.s.d+D.s.x)}</span><span class="d">of ${fmt(D.s.o)} · ${fmt(D.s.x)} as exceptions</span></div>
+    <div class="stat bad"><span class="lbl">Not done in 24 hrs</span><span class="v">${fmt(D.s.n)}</span><span class="d">${D.s.o?Math.round(D.s.n/D.s.o*1000)/10+'% of pallets':''}</span></div>`;
+  note.textContent=`${D.days.length} day${D.days.length===1?'':'s'} saved in ${monthName(state.month)} · ${D.X.length} exception${D.X.length===1?'':'s'}. The Excel file has a summary page, every day, each week, the exceptions and their reasons, and the parts that sat too long.`;
+}
+document.getElementById('monthPick').addEventListener('change',e=>{state.month=e.target.value;renderMonth()});
+document.getElementById('dlMonth').addEventListener('click',()=>downloadMonth(state.month));
+// The monthly tracking sheet: an Excel workbook, one tab each for the summary, the days, the weeks, the exceptions
+// and the parts. Totals and percentages are Excel formulas, so they stay right if a number is corrected by hand.
+async function downloadMonth(m){
+  if(!m)return; if(!window.XLSX){toast("The Excel maker didn't load. Reload the page and try again");return}
+  const D=monthData(m), X=window.XLSX, wb=X.utils.book_new(), name=monthName(m);
+  const rv=r=>!r||!r.n?'':r.final?r.pct/100:'waiting';
+  // Days
+  const dh=['Day','Date','Carried in','Received','Opportunities','Done in 24 hrs','Exceptions','Not done','Dock to stock %','Met 98% goal?','Real 24 hrs %'];
+  const drows=D.days.map((h,i)=>{const r=i+2;return [new Date(h.date+'T12:00').toLocaleDateString(undefined,{weekday:'short'}),h.date,h.carryIn,h.received,h.opportunities,h.done,h.excused||0,h.notDone,
+    {f:`IF(E${r}=0,"",(F${r}+G${r})/E${r})`},{f:`IF(I${r}="","",IF(I${r}>=${GOAL/100},"Yes","No"))`},rv(h.real)]});
+  const n=D.days.length+1, tr=n+1;
+  const dws=X.utils.aoa_to_sheet([dh,...drows,['Month total','','',{f:`SUM(D2:D${n})`},{f:`SUM(E2:E${n})`},{f:`SUM(F2:F${n})`},{f:`SUM(G2:G${n})`},{f:`SUM(H2:H${n})`},{f:`IF(E${tr}=0,"",(F${tr}+G${tr})/E${tr})`},{f:`COUNTIF(J2:J${n},"Yes")&" of "&COUNTA(B2:B${n})&" days"`},rv(D.real)]]);
+  // "Carried in" isn't summed: the same pallet carries from day to day.
+  for(let r=2;r<=tr;r++){for(const c of ['I','K']){const a=dws[c+r];if(a)a.z='0.0%'}}
+  dws['!cols']=[{wch:6},{wch:11},{wch:11},{wch:10},{wch:13},{wch:14},{wch:11},{wch:10},{wch:15},{wch:16},{wch:14}];
+  // Weeks
+  const wh=['Week of','Days saved','Opportunities','Done in 24 hrs','Exceptions','Not done','Dock to stock %'];
+  const W=[...D.weeks.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+  const wws=X.utils.aoa_to_sheet([wh,...W.map(([w,l],i)=>{const t=weekTotals(l),r=i+2;return [w,l.length,t.o,t.d,t.x,t.n,{f:`IF(C${r}=0,"",(D${r}+E${r})/C${r})`}]})]);
+  for(let r=2;r<=W.length+1;r++){const a=wws['G'+r];if(a)a.z='0.0%'}
+  wws['!cols']=[{wch:12},{wch:11},{wch:13},{wch:14},{wch:11},{wch:10},{wch:15}];
+  // Exceptions + reasons
+  const xws=X.utils.aoa_to_sheet([['Item','Description','Reason','Note','From','Until','Pallets (LPNs)'],...D.X.map(e=>[e.item,e.desc||'',e.reason,e.note||'',e.from,e.to||'still open',(e.lpns||[]).length])]);
+  xws['!cols']=[{wch:10},{wch:40},{wch:24},{wch:30},{wch:11},{wch:11},{wch:13}];
+  const rs=[...D.reasons.entries()].sort((a,b)=>b[1]-a[1]);
+  // Parts that sat too long
+  const P=[...D.parts.entries()].sort((a,b)=>b[1].n-a[1].n);
+  const pws=X.utils.aoa_to_sheet([['Item','Description','Pallet-days not done','Days it happened'],...P.map(([it,p])=>[it,p.desc,p.n,p.days])]);
+  pws['!cols']=[{wch:10},{wch:44},{wch:20},{wch:16}];
+  // Summary (first tab): the numbers for the meeting, pulled from the other tabs by formula.
+  const T=`'Days'!`;
+  const sum=[[`Dock to stock: ${name}`],[],
+    ['Dock to stock %',{f:`${T}I${tr}`}],['Goal',GOAL/100],['Met the goal?',{f:`IF(B3="","",IF(B3>=B4,"Yes","No"))`}],
+    ['Days at goal',{f:`${T}J${tr}`}],['Pallets to put away',{f:`${T}E${tr}`}],['Put away in 24 hrs',{f:`${T}F${tr}`}],['Excused (exceptions)',{f:`${T}G${tr}`}],['Not done in 24 hrs',{f:`${T}H${tr}`}],
+    ['Real 24 hrs % (from the log’s times)',rv(D.real)],
+    ['Best day',D.best?`${D.best.date} (${D.best.pct}%)`:''],['Lowest day',D.worst?`${D.worst.date} (${D.worst.pct}%)`:''],[],
+    ['Exceptions by reason','Count'],...(rs.length?rs.map(r=>[r[0],r[1]]):[['None','']]),[],
+    ['Parts most often not done in 24 hrs','Pallet-days'],...(P.length?P.slice(0,5).map(([it,p])=>[`${it}${p.desc?' · '+p.desc.slice(0,40):''}`,p.n]):[[D.days.some(h=>h.ndItems)?'None':'Shows for days saved from now on','']])];
+  const sws=X.utils.aoa_to_sheet(sum);
+  for(const c of ['B3','B4','B11']){if(sws[c]&&typeof sws[c].v!=='string')sws[c].z='0.0%'} if(sws.B3)sws.B3.z='0.0%';
+  sws['!cols']=[{wch:44},{wch:22}];
+  X.utils.book_append_sheet(wb,sws,'Summary'); X.utils.book_append_sheet(wb,dws,'Days'); X.utils.book_append_sheet(wb,wws,'Weeks');
+  X.utils.book_append_sheet(wb,xws,'Exceptions'); X.utils.book_append_sheet(wb,pws,'Parts not done');
+  const blob=new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const file=`Dock to stock ${m}.xlsx`;
+  try{const dl=await toolkitUse('downloads');if(dl){await dl.save({filename:file,data:blob});toast('Saved '+file);return}}catch(e){if(e&&e.code==='declined')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Saved '+file);
+}
 // Goal is 98%. 98 and up green, 85-97 yellow, 65-84 orange, below 65 red.
 const GOAL=98;
 const band=p=>p==null?'':p>=98?'g':p>=85?'y':p>=65?'o':'r';
@@ -1338,12 +1431,12 @@ function render(){
     state.range=null;
     const prev=prevRecord(state.day);
     const startRep=null;
-    if(nothingLoaded()){last={items:[],t:null};renderStatus(null);renderRange();renderDaySec(null,null);renderNotices(null);renderSummary(null);renderTable([]);renderExceptions();renderHistory();return}
+    if(nothingLoaded()){last={items:[],t:null};renderStatus(null);renderRange();renderDaySec(null,null);renderNotices(null);renderSummary(null);renderTable([]);renderExceptions();renderHistory();renderMonth();return}
     last=compute(state.files.recv,state.files.dock,{scope:state.scope,loose:state.loose,mode:state.mode,day:state.day,carry:carryFromRecord(prev),startDock:startRep,exceptions:state.exceptions,looseCount:state.looseCount});
     const FR=fullRaw();
     if(FR&&last.t&&!last.t.same&&!isExample()){const x=realInputs(last.items,state.day);last.real=realTiming(FR,state.scope,state.day,x.pallets,x.opening,state.exceptions);last.realIn=x}
   }
-  renderStatus(last.t);renderRange();renderDaySec(last.t,lastInfo);renderNotices(last.t);renderSummary(last.t,last.real);renderTable(last.items);renderExceptions();renderHistory();
+  renderStatus(last.t);renderRange();renderDaySec(last.t,lastInfo);renderNotices(last.t);renderSummary(last.t,last.real);renderTable(last.items);renderExceptions();renderHistory();renderMonth();
 }
 
 /* ---------- Saving ---------- */
@@ -1353,6 +1446,7 @@ function recordOf(t,day,repName,res){
     pct:t.pct,firstDay:t.first,estimated:t.est,recvFile:state.files.recv.name||'',dockFile:repName||state.files.dock.name||'',
     scope:state.scope?{sub:state.scope.sub,locs:[...state.scope.locs]}:null,
     carry:t.carryOut.map(c=>[c.item,c.lpn,c.qty,c.since]),desc,
+    ndItems:(last.items||[]).filter(i=>i.nd&&i.nd.length).map(i=>[i.item,i.nd.length]),
     ...(res&&res.real?{real:res.real,realP:res.realIn.pallets.map(p=>[p.item,p.lpn,p.qty,p.t]),realO:res.realIn.opening.map(o=>[o.item,o.lpn,o.qty])}:{})};
 }
 async function saveDay(){
