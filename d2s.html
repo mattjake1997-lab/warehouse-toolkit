@@ -45,6 +45,7 @@ details[open]{border-left:3px solid var(--accent2);padding-left:12px}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
@@ -138,6 +139,9 @@ tr.wk td{background:var(--bg);border-top:2px solid var(--line)}
 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .mbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #monthStats .stat .v{font-size:40px}
+.mtrack td,.mtrack th{text-align:right}.mtrack td:first-child,.mtrack th:first-child,.mtrack td.cm,.mtrack th.cm{text-align:left}
+.mtrack tr.tot td{font-weight:800;background:color-mix(in srgb,#e8d44b 22%,transparent);border-top:2px solid var(--line)}
+.mtrack tr.gap td{color:var(--muted)}
 .tools .l,.tools .r{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel);flex-wrap:wrap}
 .seg button{font:inherit;font-size:13px;font-weight:600;border:0;background:none;color:var(--muted);padding:7px 12px;cursor:pointer}
@@ -262,8 +266,8 @@ tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
     <div class="tblwrap">
       <table class="hist">
         <thead><tr>
-          <th>Day</th><th>Checked against</th><th class="n">Carried in</th><th class="n">Received</th><th class="n">Opportunities</th>
-          <th class="n">Done in 24 hrs</th><th class="n">Exceptions</th><th class="n">Not done</th><th class="n">Dock to stock</th><th class="n" title="From the log’s times instead of the 3 AM report">Real 24 hrs</th><th>Daily log</th>
+          <th>Day</th><th>Checked against</th><th class="n">Carried in</th><th class="n">Received</th><th class="n" title="Pallets allowed to sit. They are taken out before counting opportunities.">− Exceptions</th><th class="n">= Opportunities</th>
+          <th class="n">Done in 24 hrs</th><th class="n">Not done</th><th class="n">Dock to stock</th><th class="n" title="From the log’s times instead of the 3 AM report">Real 24 hrs</th><th>Daily log</th>
         </tr></thead>
         <tbody id="rbody"></tbody>
         <tfoot id="rfoot"></tfoot>
@@ -342,6 +346,7 @@ tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
       <span class="mbtns"><select id="monthPick" aria-label="Month"></select><button class="btn" type="button" id="dlMonth">Download month (Excel)</button></span>
     </div>
     <div class="summary" id="monthStats"></div>
+    <div class="tblwrap"><table class="hist mtrack" id="monthTbl"></table></div>
     <p class="dim" style="margin:0;font-size:13px" id="monthNote"></p>
   </section>
 
@@ -353,8 +358,8 @@ tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
     <div class="tblwrap">
       <table class="hist">
         <thead><tr>
-          <th>Day</th><th class="n">Carried in</th><th class="n">Received</th><th class="n">Opportunities</th>
-          <th class="n">Done in 24 hrs</th><th class="n">Exceptions</th><th class="n">Not done</th><th class="n">Dock to stock</th><th class="n" title="From the log’s times instead of the 3 AM report">Real 24 hrs</th><th>Saved</th><th></th>
+          <th>Day</th><th class="n">Carried in</th><th class="n">Received</th><th class="n" title="Pallets allowed to sit. They are taken out before counting opportunities.">− Exceptions</th><th class="n">= Opportunities</th>
+          <th class="n">Done in 24 hrs</th><th class="n">Not done</th><th class="n">Dock to stock</th><th class="n" title="From the log’s times instead of the 3 AM report">Real 24 hrs</th><th>Saved</th><th></th>
         </tr></thead>
         <tbody id="hbody"></tbody>
       </table>
@@ -1234,13 +1239,12 @@ function renderRange(){
     return `<tr class="dayrow ${d.day===state.selDay?'cur':''}" tabindex="0" data-day="${d.day}">
       <td><b>${fmtDay(d.day)}</b></td><td class="dim">${fmtDay(d.rep.date)} report</td>
       <td class="n mono">${t.first&&t.carryIn?'≈':''}${fmt(t.carryIn)}</td><td class="n mono">${fmt(t.received)}</td>
-      <td class="n mono"><b>${fmt(t.opps)}</b></td><td class="n mono gd">${e}${fmt(t.done)}</td>
-      <td class="n mono">${t.excused?`<span class="xc">${fmt(t.excused)}</span>`:'<span class="dim">0</span>'}</td>
+      <td class="n mono">${t.excused?`<span class="xc">−${fmt(t.excused)}</span>`:'<span class="dim">0</span>'}</td><td class="n mono"><b>${fmt(t.opps)}</b></td><td class="n mono gd">${e}${fmt(t.done)}</td>
       <td class="n mono ${t.notDone?'bd':''}">${e}${fmt(t.notDone)}</td>
       <td class="n mono">${pc(t.pct)}</td><td class="n mono">${realChip(d.res.real)}</td><td>${state.dbState==='ready'?savedChip(d.day,t):''}</td></tr>`}).join('')
     :'<tr><td colspan="11" class="empty">No days to check yet. Each day needs the log and the next morning’s report.</td></tr>';
   const tot=graded.reduce((a,d)=>({r:a.r+d.res.t.received,o:a.o+d.res.t.opps,dn:a.dn+d.res.t.done,x:a.x+d.res.t.excused,nd:a.nd+d.res.t.notDone}),{r:0,o:0,dn:0,x:0,nd:0});
-  document.getElementById('rfoot').innerHTML=graded.length>1?`<tr><td>${graded.length} days</td><td></td><td class="n mono">${fmt(graded[0].res.t.carryIn)} <span class="dim" style="font-weight:400">to start</span></td><td class="n mono">${fmt(tot.r)}</td><td class="n mono">${fmt(tot.o)}</td><td class="n mono gd">${fmt(tot.dn)}</td><td class="n mono">${fmt(tot.x)}</td><td class="n mono bd">${fmt(tot.nd)}</td><td class="n mono">${tot.o?pc(Math.round((tot.dn)/tot.o*100)):'—'}</td><td></td></tr>`:'';
+  document.getElementById('rfoot').innerHTML=graded.length>1?`<tr><td>${graded.length} days</td><td></td><td class="n mono">${fmt(graded[0].res.t.carryIn)} <span class="dim" style="font-weight:400">to start</span></td><td class="n mono">${fmt(tot.r)}</td><td class="n mono">${tot.x?'−'+fmt(tot.x):'0'}</td><td class="n mono">${fmt(tot.o)}</td><td class="n mono gd">${fmt(tot.dn)}</td><td class="n mono bd">${fmt(tot.nd)}</td><td class="n mono">${tot.o?pc(Math.round((tot.dn)/tot.o*100)):'—'}</td><td></td></tr>`:'';
   const saved=graded.filter(d=>state.history.some(h=>h.date===d.day)).length;
   const rs=document.getElementById('rangeSave');
   if(state.dbState!=='ready'){rs.innerHTML=`<span class="dim" style="font-size:13px">${state.dbState==='loading'?'Connecting to the daily log…':'The daily log isn’t available in this view.'}</span>`;return}
@@ -1263,7 +1267,7 @@ function renderHistory(){
     const s=weekTotals(list), open=w===thisWeek||state.openWeeks.has(w);
     rows.push(`<tr class="wk"><td colspan="3"><b>${w===thisWeek?'This week':'Week of '+fmtShort(w)}</b> <span class="dim">· ${list.length} day${list.length===1?'':'s'}</span>
         <span class="weekbtns">${w===thisWeek?'':`<button class="btn small" type="button" data-wk="${w}">${open?'Hide days':'Show days'}</button>`}<button class="btn small" type="button" data-dlwk="${w}">Download week</button></span></td>
-      <td class="n mono"><b>${fmt(s.o)}</b></td><td class="n mono gd">${fmt(s.d)}</td><td class="n mono">${s.x?`<span class="xc">${fmt(s.x)}</span>`:'0'}</td><td class="n mono ${s.n?'bd':''}">${fmt(s.n)}</td>
+      <td class="n mono">${s.x?`<span class="xc">−${fmt(s.x)}</span>`:'0'}</td><td class="n mono"><b>${fmt(s.o)}</b></td><td class="n mono gd">${fmt(s.d)}</td><td class="n mono ${s.n?'bd':''}">${fmt(s.n)}</td>
       <td class="n mono">${s.o?pc(Math.round(s.d/s.o*100)):'—'}</td><td class="n mono">${realChip(weekReal(list))}</td><td colspan="2"></td></tr>`);
     if(open) for(const h of list)rows.push(histRow(h));
   }
@@ -1285,6 +1289,13 @@ function monthData(m){
   const best=graded.length?graded.reduce((a,h)=>h.pct>a.pct?h:a):null, worst=graded.length?graded.reduce((a,h)=>h.pct<a.pct?h:a):null;
   return {m,days,s,pct,graded,met,weeks,X,reasons,parts,real,best,worst};
 }
+function monthRows(m){
+  const [y,mm]=m.split('-').map(Number), out=[];
+  for(let d=1;d<=31;d++){const dt=new Date(y,mm-1,d);if(dt.getMonth()!==mm-1)break;const wd=dt.getDay();if(wd===0||wd===6)continue;
+    const key=`${m}-${String(d).padStart(2,'0')}`;out.push({key,date:dt,h:state.history.find(h=>h.date===key)||null})}
+  return out;
+}
+const mdy=d=>`${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`;
 function renderMonth(){
   const pick=document.getElementById('monthPick'),st=document.getElementById('monthStats'),note=document.getElementById('monthNote'),btn=document.getElementById('dlMonth');
   const months=[...new Set(state.history.map(h=>monthOf(h.date)))].sort().reverse();
@@ -1297,15 +1308,76 @@ function renderMonth(){
   const D=monthData(state.month), p=D.pct==null?null:Math.round(D.pct);
   st.innerHTML=`<div class="stat ${p!=null&&p>=GOAL?'ok':p!=null?'bad':''}"><span class="lbl">Dock to stock</span><span class="v">${D.pct==null?'—':D.pct+'%'}</span><span class="d">Goal ${GOAL}%${D.real&&D.real.final?` · real 24 hrs ${D.real.pct}%`:''}</span></div>
     <div class="stat in"><span class="lbl">Days at goal</span><span class="v">${D.met} of ${D.graded.length}</span><span class="d">${D.worst?`Lowest: ${fmtShort(D.worst.date)} (${D.worst.pct}%)`:'—'}</span></div>
-    <div class="stat ok"><span class="lbl">Put away in 24 hrs</span><span class="v">${fmt(D.s.d)}</span><span class="d">of ${fmt(D.s.o)} opportunities · ${fmt(D.s.x)} exceptions left out</span></div>
-    <div class="stat bad"><span class="lbl">Not done in 24 hrs</span><span class="v">${fmt(D.s.n)}</span><span class="d">${D.s.o?Math.round(D.s.n/D.s.o*1000)/10+'% of pallets':''}</span></div>`;
-  note.textContent=`${D.days.length} day${D.days.length===1?'':'s'} saved in ${monthName(state.month)} · ${D.X.length} exception${D.X.length===1?'':'s'}. The Excel file has a summary page, every day, each week, the exceptions and their reasons, and the parts that sat too long.`;
+    <div class="stat ok"><span class="lbl">Put away within 24</span><span class="v">${fmt(D.s.d)}</span><span class="d">of ${fmt(D.s.o)} opportunities · ${fmt(D.s.x)} exceptions left out</span></div>
+    <div class="stat bad"><span class="lbl">NOT put away within 24</span><span class="v">${fmt(D.s.n)}</span><span class="d">${D.s.o?Math.round(D.s.n/D.s.o*1000)/10+'% of pallets':''}</span></div>`;
+  note.textContent=`${D.days.length} day${D.days.length===1?'':'s'} saved in ${monthName(state.month)} · ${D.X.length} exception${D.X.length===1?'':'s'}. The Excel file opens on this same tracking sheet (with a Comments column to fill in), then a summary, each week, the exceptions and the parts that sat too long.`;
+  // The tracking sheet, laid out like the monthly sheet: Opportunity = put away + not put away (exceptions left out).
+  const R=monthRows(state.month), v=(a,b)=>a?((a-b)/a*100).toFixed(2)+'%':'';
+  const T=R.reduce((a,r)=>r.h?{o:a.o+r.h.opportunities,d:a.d+r.h.done,n:a.n+r.h.notDone,x:a.x+(r.h.excused||0)}:a,{o:0,d:0,n:0,x:0});
+  document.getElementById('monthTbl').innerHTML=`<thead><tr><th>Date</th><th>Opportunity</th><th>Put away within 24</th><th>NOT put away within 24</th><th>Variance</th><th>Exception count</th></tr></thead><tbody>`+
+    R.map(r=>r.h?`<tr><td>${mdy(r.date)}</td><td class="mono">${fmt(r.h.opportunities)}</td><td class="mono gd">${fmt(r.h.done)}</td><td class="mono ${r.h.notDone?'bd':''}">${fmt(r.h.notDone)}</td><td class="mono">${r.h.opportunities?pc(Math.round((r.h.opportunities-r.h.notDone)/r.h.opportunities*10000)/100):'—'}</td><td class="mono">${fmt(r.h.excused||0)}</td></tr>`
+      :`<tr class="gap"><td>${mdy(r.date)}</td><td colspan="5" style="text-align:left">${r.key>todayKey()?'':'Not saved'}</td></tr>`).join('')+
+    `<tr class="tot"><td>Final count</td><td class="mono">${fmt(T.o)}</td><td class="mono">${fmt(T.d)}</td><td class="mono">${fmt(T.n)}</td><td class="mono">${T.o?pc(Math.round((T.o-T.n)/T.o*10000)/100):'—'}</td><td class="mono">${fmt(T.x)}</td></tr></tbody>`;
 }
 document.getElementById('monthPick').addEventListener('change',e=>{state.month=e.target.value;renderMonth()});
 document.getElementById('dlMonth').addEventListener('click',()=>downloadMonth(state.month));
 // The monthly tracking sheet: an Excel workbook, one tab each for the summary, the days, the weeks, the exceptions
 // and the parts. Totals and percentages are Excel formulas, so they stay right if a number is corrected by hand.
 async function downloadMonth(m){
+  if(!m)return;
+  if(window.ExcelJS){ try{ return await downloadMonthStyled(m); }catch(e){ console.error(e); } }
+  return downloadMonthBasic(m);
+}
+// The tracking workbook with formatting (borders, the yellow Final Count row), laid out like the monthly sheet.
+async function downloadMonthStyled(m){
+  const D=monthData(m), name=monthName(m), wb=new ExcelJS.Workbook(), R=monthRows(m);
+  const thin={style:'thin',color:{argb:'FF000000'}}, box={top:thin,left:thin,bottom:thin,right:thin};
+  const head=(ws,row)=>{row.font={bold:true};row.eachCell(c=>{c.border=box;c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE8F5E9'}}})};
+  // Tracking: Date | Opportunity | Put Away within 24 | NOT put away within 24 | variance | Comments | Exception Count
+  const ws=wb.addWorksheet('Tracking',{views:[{state:'frozen',ySplit:1}]});
+  ws.columns=[{header:'Date',width:12},{header:'Opportunity',width:12},{header:'Put Away within 24',width:19},{header:'NOT put away within 24',width:23},{header:'variance',width:10},{header:'Comments',width:24},{header:'Exception Count',width:16}];
+  head(ws,ws.getRow(1));
+  R.forEach((r,i)=>{const n=i+2,h=r.h;
+    const row=ws.addRow([new Date(Date.UTC(r.date.getFullYear(),r.date.getMonth(),r.date.getDate())),h?h.opportunities:null,h?h.done:null,h?h.notDone:null,{formula:`IF(N(B${n})=0,"",(B${n}-D${n})/B${n})`},'',h?(h.excused||0):null]);
+    row.getCell(1).numFmt='m/d/yyyy'; row.getCell(5).numFmt='0.00%';
+    row.eachCell({includeEmpty:true},c=>{c.border=box});});
+  const last=R.length+1, f=last+1;
+  const tot=ws.addRow(['Final Count',{formula:`SUM(B2:B${last})`},{formula:`SUM(C2:C${last})`},{formula:`SUM(D2:D${last})`},{formula:`IF(N(B${f})=0,"",(B${f}-D${f})/B${f})`},'',{formula:`SUM(G2:G${last})`}]);
+  tot.font={bold:true}; tot.getCell(5).numFmt='0.00%';
+  tot.eachCell({includeEmpty:true},c=>{c.border=box;c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}});
+  ws.getCell(`I2`).value='Opportunity = put away + not put away. Exceptions are left out (counted in column G only).'; ws.getCell('I2').font={italic:true,color:{argb:'FF666666'}};
+  // Summary
+  const sm=wb.addWorksheet('Summary'); sm.columns=[{width:42},{width:24}];
+  sm.addRow([`Dock to stock: ${name}`]).font={bold:true,size:14}; sm.addRow([]);
+  const S=(l,v,fmt)=>{const r=sm.addRow([l,v]);r.getCell(1).font={bold:true};if(fmt)r.getCell(2).numFmt=fmt;r.eachCell(c=>c.border=box);return r};
+  S('Dock to stock %',{formula:`Tracking!E${f}`},'0.00%'); S('Goal',GOAL/100,'0%');
+  S('Met the goal?',{formula:`IF(B3="","",IF(B3>=B4,"Yes","No"))`});
+  S('Days at goal',`${D.met} of ${D.graded.length}`);
+  S('Opportunities',{formula:`Tracking!B${f}`}); S('Put away within 24',{formula:`Tracking!C${f}`}); S('NOT put away within 24',{formula:`Tracking!D${f}`}); S('Exceptions (not counted)',{formula:`Tracking!G${f}`});
+  if(D.real&&D.real.final) S('Real 24 hrs % (from the log’s times)',D.real.pct/100,'0%');
+  S('Best day',D.best?`${mdy(new Date(D.best.date+'T12:00'))} (${D.best.pct}%)`:''); S('Lowest day',D.worst?`${mdy(new Date(D.worst.date+'T12:00'))} (${D.worst.pct}%)`:'');
+  sm.addRow([]); head(sm,sm.addRow(['Exceptions by reason','Count']));
+  const rs=[...D.reasons.entries()].sort((a,b)=>b[1]-a[1]); (rs.length?rs:[['None','']]).forEach(r=>sm.addRow(r).eachCell(c=>c.border=box));
+  sm.addRow([]); head(sm,sm.addRow(['Parts most often NOT put away within 24','Pallet-days']));
+  const P=[...D.parts.entries()].sort((a,b)=>b[1].n-a[1].n);
+  (P.length?P.slice(0,5).map(([it,p])=>[`${it}${p.desc?' · '+p.desc.slice(0,40):''}`,p.n]):[[D.days.some(h=>h.ndItems)?'None':'Shows for days saved from now on','']]).forEach(r=>sm.addRow(r).eachCell(c=>c.border=box));
+  // Weeks
+  const wk=wb.addWorksheet('Weeks'); wk.columns=[{header:'Week of',width:12},{header:'Days saved',width:11},{header:'Opportunity',width:12},{header:'Put Away within 24',width:19},{header:'NOT put away within 24',width:23},{header:'variance',width:10},{header:'Exception Count',width:16}];
+  head(wk,wk.getRow(1));
+  [...D.weeks.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([w,l],i)=>{const t=weekTotals(l),n=i+2;
+    const r=wk.addRow([new Date(w+'T00:00:00Z'),l.length,t.o,t.d,t.n,{formula:`IF(N(C${n})=0,"",(C${n}-E${n})/C${n})`},t.x]); r.getCell(1).numFmt='m/d/yyyy'; r.getCell(6).numFmt='0.00%'; r.eachCell(c=>c.border=box)});
+  // Exceptions
+  const xs=wb.addWorksheet('Exceptions'); xs.columns=[{header:'Item',width:10},{header:'Description',width:40},{header:'Reason',width:24},{header:'Note',width:30},{header:'From',width:11},{header:'Until',width:11},{header:'Pallets',width:9}];
+  head(xs,xs.getRow(1)); D.X.forEach(e=>xs.addRow([e.item,e.desc||'',e.reason,e.note||'',e.from,e.to||'still open',(e.lpns||[]).length]).eachCell(c=>c.border=box));
+  // Parts not done
+  const ps=wb.addWorksheet('Parts not done'); ps.columns=[{header:'Item',width:10},{header:'Description',width:44},{header:'Pallet-days NOT put away within 24',width:32},{header:'Days it happened',width:16}];
+  head(ps,ps.getRow(1)); P.forEach(([it,p])=>ps.addRow([it,p.desc,p.n,p.days]).eachCell(c=>c.border=box));
+  const blob=new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const file=`Dock to stock ${m}.xlsx`;
+  try{const dl=await toolkitUse('downloads');if(dl){await dl.save({filename:file,data:blob});toast('Saved '+file);return}}catch(e){if(e&&e.code==='declined')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Saved '+file);
+}
+async function downloadMonthBasic(m){
   if(!m)return; if(!window.XLSX){toast("The Excel maker didn't load. Reload the page and try again");return}
   const D=monthData(m), X=window.XLSX, wb=X.utils.book_new(), name=monthName(m);
   const rv=r=>!r||!r.n?'':r.final?r.pct/100:'waiting';
@@ -1408,8 +1480,8 @@ async function downloadWeek(w){
 function histRow(h){
   return `<tr class="${h.date===state.day?'cur':''}">
     <td>${fmtDay(h.date)}</td><td class="n mono">${h.firstDay?'≈':''}${fmt(h.carryIn)}</td><td class="n mono">${fmt(h.received)}</td>
-    <td class="n mono"><b>${fmt(h.opportunities)}</b></td><td class="n mono gd">${fmt(h.done)}</td>
-    <td class="n mono">${h.excused?`<span class="xc">${fmt(h.excused)}</span>`:'<span class="dim">0</span>'}</td><td class="n mono ${h.notDone?'bd':''}">${fmt(h.notDone)}</td>
+    <td class="n mono">${h.excused?`<span class="xc">−${fmt(h.excused)}</span>`:'<span class="dim">0</span>'}</td><td class="n mono"><b>${fmt(h.opportunities)}</b></td><td class="n mono gd">${fmt(h.done)}</td>
+    <td class="n mono ${h.notDone?'bd':''}">${fmt(h.notDone)}</td>
     <td class="n mono">${pc(h.pct)}</td><td class="n mono">${realChip(h.real)}</td>
     <td class="dim" style="font-size:12.5px">${h.savedAt?new Date(h.savedAt).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''}</td>
     <td style="white-space:nowrap">${state.confirmDel===h.date
