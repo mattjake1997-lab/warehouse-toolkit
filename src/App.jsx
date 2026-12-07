@@ -2,6 +2,7 @@ import TK, { brandName, brandLogo } from "./settings.js";
 import React, { useState, useCallback, useMemo } from 'react'
 import * as XLSX from 'xlsx'
 import PrintReport from './PrintReport.jsx'
+import KnownIssues, { useKnownIssues, knownFor, KNOWN_REASON } from './KnownIssues.jsx'
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -24,6 +25,7 @@ const EXCEPTION_REASON_OPTIONS = [
 // it's still a real, unresolved discrepancy. "Other" IS included since it's
 // always paired with a typed-in explanation in the notes field.
 const EXPLAINED_REASONS = new Set([
+  KNOWN_REASON,
   'Load is still on trailer',
   'Load has not been added to Inv',
   'Load has not been brought back to MET Inv',
@@ -501,7 +503,7 @@ function WarehousePanel({ name, lines, totalShipped, totalReported, exceptionCat
 
 // ─── main App ─────────────────────────────────────────────────────────────────
 
-const TABS = ['Upload','Summary','EAB','WSI','WS2','Exceptions']   // BOL Tracker and Truck Load Builder are their own toolkit tabs
+const TABS = ['Upload','Summary','EAB','WSI','WS2','Exceptions','Known issues']   // BOL Tracker and Truck Load Builder are their own toolkit tabs
 
 export default function App() {
   const [tab, setTab] = useState('Upload')
@@ -509,8 +511,10 @@ export default function App() {
   const [showPrint, setShowPrint] = useState(false)
   const [reportName, setReportName] = useState('')
   const [showReset, setShowReset] = useState(false)
-  const [exceptionReasons, setExceptionReasons] = useState({})
-  const [exceptionCategories, setExceptionCategories] = useState({})
+  const [typedReasons, setExceptionReasons] = useState({})
+  const [typedCategories, setExceptionCategories] = useState({})
+  const [known, saveKnown] = useKnownIssues()
+  const [knownDraft, setKnownDraft] = useState(null)
 
   const setFile = (key, nameKey, isEAB = false) => (rows, name) => setData(d => ({...d, [key]:rows, [nameKey]:name}))
 
@@ -546,6 +550,16 @@ export default function App() {
 
   const allLines = [...eabRec, ...wsiRec, ...ws2Rec]
   const allIssues = allLines.filter(l=>l.status!=='ok')
+  const whOf = (l) => eabRec.includes(l)?'EAB':wsiRec.includes(l)?'WSI':'WS2'
+  // Exceptions on the known-issues list get that reason and its note, unless one was picked by hand.
+  const { exceptionCategories, exceptionReasons } = useMemo(() => {
+    const cats = {}, notes = {}
+    for (const l of allIssues) {
+      const wh = whOf(l), k = knownFor(known, wh, l.part, l.variance)
+      if (k && k.match) { cats[`${wh}-${l.part}`] = KNOWN_REASON; notes[`${wh}-${l.part}`] = [k.type, k.lpn && `LPN ${k.lpn}`, k.note].filter(Boolean).join(' · ') }
+    }
+    return { exceptionCategories: { ...cats, ...Object.fromEntries(Object.entries(typedCategories).filter(([,v])=>v)) }, exceptionReasons: { ...notes, ...Object.fromEntries(Object.entries(typedReasons).filter(([,v])=>v)) } }
+  }, [allIssues.length, eabRec, wsiRec, ws2Rec, known, typedCategories, typedReasons])
   const eabMatched = eabRec.filter(l => isLineAccounted(l, 'EAB', exceptionCategories)).length
   const wsiMatched = wsiRec.filter(l => isLineAccounted(l, 'WSI', exceptionCategories)).length
   const ws2Matched = ws2Rec.filter(l => isLineAccounted(l, 'WS2', exceptionCategories)).length
@@ -694,7 +708,7 @@ export default function App() {
       {/* tabs */}
       <div style={{ display:'flex', gap:0, borderBottom:'1px solid var(--border)', marginBottom:32, flexWrap:'wrap' }}>
         {TABS.map(t => {
-          const alwaysEnabled = t === 'Upload' || t === 'BOL Tracker' || t === 'Truck Load Builder'
+          const alwaysEnabled = t === 'Upload' || t === 'Known issues' || t === 'BOL Tracker' || t === 'Truck Load Builder'
           const disabled = !hasData && !alwaysEnabled
           const isActive = tab === t
           const badgeCount = t === 'Exceptions' ? allIssues.length : null
@@ -893,14 +907,27 @@ export default function App() {
                     </thead>
                     <tbody>
                       {allIssues.map((issue,i) => {
-                        const wh = eabRec.includes(issue)?'EAB':wsiRec.includes(issue)?'WSI':'WS2'
+                        const wh = whOf(issue)
                         const reasonKey = `${wh}-${issue.part}`
+                        const kn = knownFor(known, wh, issue.part, issue.variance)
                         return (
                           <tr key={i} style={{ borderBottom:'1px solid var(--border)' }}>
                             <td style={{ padding:'13px 16px' }}>
                               <span style={{ fontWeight:700, fontSize:13, background:'var(--bg-input)', border:'1px solid var(--border-mid)', borderRadius:5, padding:'3px 10px' }}>{wh}</span>
                             </td>
-                            <td style={{ padding:'13px 16px', fontFamily:'var(--mono)', fontSize:13, fontWeight:700 }}>{issue.part}</td>
+                            <td style={{ padding:'13px 16px', fontFamily:'var(--mono)', fontSize:13, fontWeight:700 }}>
+                              {issue.part}
+                              <div style={{ marginTop:4 }}>
+                                {kn ? (
+                                  <span title={kn.note || ''} style={{ fontFamily:'var(--font)', fontSize:11, fontWeight:700, padding:'1px 7px', borderRadius:4, background: kn.match ? 'var(--green-bg)' : 'var(--amber-bg)', color: kn.match ? 'var(--green-light)' : 'var(--amber-light)' }}>
+                                    {kn.match ? 'Known issue' : `Known issue is off by ${kn.off > 0 ? '+' : ''}${kn.off}, not ${issue.variance > 0 ? '+' : ''}${issue.variance}`}
+                                  </span>
+                                ) : (
+                                  <button onClick={() => { setKnownDraft({ wh, part: String(issue.part), off: issue.variance, type: issue.variance > 0 ? 'Extra LPN' : 'Missing LPN', note: exceptionReasons[reasonKey] || '' }); setTab('Known issues') }}
+                                    title="Add to the known issues list" style={{ fontFamily:'var(--font)', fontSize:11, fontWeight:600, padding:'1px 8px', borderRadius:4, border:'1px solid var(--border-mid)', background:'transparent', color:'var(--text-secondary)' }}>+ Known</button>
+                                )}
+                              </div>
+                            </td>
                             <td style={{ padding:'13px 16px', fontFamily:'var(--mono)', fontSize:14, textAlign:'right' }}>{issue.shippedQty}</td>
                             <td style={{ padding:'13px 16px', fontFamily:'var(--mono)', fontSize:14, textAlign:'right' }}>{issue.reportedQty}</td>
                             <td style={{ padding:'13px 16px', fontFamily:'var(--mono)', fontSize:14, textAlign:'right', fontWeight:700,
@@ -947,6 +974,7 @@ export default function App() {
         </div>
       )}
 
+      {tab==='Known issues' && <KnownIssues list={known} onSave={saveKnown} draft={knownDraft} onDraftUsed={() => setKnownDraft(null)} />}
 
       {/* footer */}
       <div style={{ marginTop:56, paddingTop:24, borderTop:'1px solid var(--border)', fontSize:13, color:'var(--text-muted)', display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:16 }}>

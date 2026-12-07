@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import JSZip from "jszip";
+import * as XLSX from "xlsx";
+import { saveAs } from "file-saver";
 import { bolText, parseBol, bolCounts } from "./offsite.js";
 
 // Off-site stock: the pallet list is the starting count, then each BOL moves pallets in or out.
@@ -81,6 +83,34 @@ export default function OffsiteStock({ TK, codes, stock, availability, onSave })
     return { code: c, now, moved: now - start };
   });
   const short = availability?.short || [];
+  // The count as an Excel file: one row per part, a column per warehouse, plus the BOLs it's built from.
+  const download = () => {
+    if (!availability) return;
+    const startOf = (item, c) => +(base?.byItem?.[item]?.wh?.[c]) || 0;
+    const rows = [...availability.entries()]
+      .map(([item, e]) => {
+        const r = { Item: item, Description: e.description || "" };
+        let tot = 0, st = 0;
+        for (const c of codes) { const n = e.byWarehouse?.[c]?.length || 0; r[c] = n; tot += n; st += startOf(item, c); }
+        r.Total = tot; r["Change since list"] = tot - st;
+        return r;
+      })
+      .filter((r) => r.Total || r["Change since list"])
+      .sort((a, b) => a.Item.localeCompare(b.Item));
+    const totals = { Item: "TOTAL", Description: "" };
+    for (const k of [...codes, "Total", "Change since list"]) totals[k] = rows.reduce((a, r) => a + r[k], 0);
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet([...rows, totals]);
+    ws["!cols"] = [{ wch: 10 }, { wch: 40 }, ...codes.map(() => ({ wch: 8 })), { wch: 8 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, ws, "Count");
+    const bl = Object.values(bols).filter((b) => bolCounts(b, base)).sort((a, b) => (a.date || "").localeCompare(b.date || ""))
+      .flatMap((b) => b.lines.map((l) => ({ Date: b.date, BOL: b.no, From: b.from, To: b.to, Item: l.item, Pallets: b.to === "MAIN" ? -l.pallets : l.pallets })));
+    const ws2 = XLSX.utils.json_to_sheet(bl.length ? bl : [{ Date: "", BOL: "No BOLs since the list" }]);
+    ws2["!cols"] = [{ wch: 11 }, { wch: 20 }, { wch: 7 }, { wch: 7 }, { wch: 9 }, { wch: 8 }];
+    XLSX.utils.book_append_sheet(wb, ws2, "BOLs since list");
+    const d = new Date(), name = `Off-site count ${d.getMonth() + 1}-${d.getDate()}-${d.getFullYear()}.xlsx`;
+    saveAs(new Blob([XLSX.write(wb, { bookType: "xlsx", type: "array" })], { type: "application/octet-stream" }), name);
+  };
   const history = Object.entries(bols).sort((a, b) => (b[1].date || "").localeCompare(a[1].date || ""));
 
   return (
@@ -91,6 +121,7 @@ export default function OffsiteStock({ TK, codes, stock, availability, onSave })
           {base ? <>Starting count: pallet list from{" "}
             <input type="date" value={base.date} onChange={(e) => e.target.value && onSave({ ...stock, base: { ...base, date: e.target.value } })} style={{ ...sel, padding: "1px 4px", fontSize: 12 }} />
             {" "}· {history.filter(([, b]) => bolCounts(b, base)).length} BOLs counted</> : "Upload a pallet list above to start the count"}
+          {base && <button style={{ ...btn(), marginLeft: 10, padding: "3px 10px", fontSize: 12 }} onClick={download}>Download count (Excel)</button>}
         </span>
       </div>
 
