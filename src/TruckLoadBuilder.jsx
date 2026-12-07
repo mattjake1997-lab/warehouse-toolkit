@@ -555,7 +555,12 @@ export default function TruckLoadBuilder() {
       : warehousesPresent[0] || null;
   const lineItems = (active && trucks[active]) || EMPTY_LINES;
 
-  const todaysLoads = useMemo(() => loadHistory.filter((h) => h.date === todayStr()), [loadHistory]);
+  // Today's BOLs are taken off the stock until the count catches up. Once a BOL is added to Off-site stock,
+  // the running count has already taken it off, so it isn't taken off twice.
+  const todaysLoads = useMemo(
+    () => loadHistory.filter((h) => h.date === todayStr() && !(stock?.base && stock?.bols?.[String(h.bolNumber)])),
+    [loadHistory, stock]
+  );
   const booked = useMemo(() => summarizeBooked(todaysLoads), [todaysLoads]);
 
   const skidsUsed = lineItems.reduce((sum, li) => sum + li.skids, 0);
