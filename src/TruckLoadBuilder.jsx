@@ -1,10 +1,12 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import * as XLSX from "xlsx";
 import * as pdfjsLib from "pdfjs-dist";
 import { generateBOL, generateBolNumber, carrierForWarehouse } from "./bolGenerator";
 import { estimateWeight, UNRELIABLE_WEIGHT_ITEMS, isKnownWeight } from "./weightLookup";
 import { SignaturePreview, SignaturePad } from "./signature.jsx";
 import TK, { offsiteCodes } from "./settings.js";
+import OffsiteStock from "./OffsiteStock.jsx";
+import { runningAvailability, baseFromAvailability } from "./offsite.js";
 
 // Point pdf.js at its worker. If your app already configures this elsewhere
 // (e.g. for the Bills of Lading tab), remove this line to avoid setting it twice.
@@ -427,7 +429,29 @@ function fillTruck({ needs, availability, booked, trucks, warehouse, lines, targ
 // Component
 // ---------------------------------------------------------------------------
 export default function TruckLoadBuilder() {
-  const [availability, setAvailability] = useState(null); // Map
+  const [uploadedAvail, setAvailability] = useState(null); // Map from the last pallet list uploaded
+  // Off-site stock: the saved pallet list plus the BOLs added since. Kept in the toolkit's saved data
+  // (or this computer if that isn't there) so it carries over to the next visit.
+  const [stock, setStock] = useState(null);
+  const OFF_CODES = useMemo(() => [...new Set(Object.values(offsiteCodes))], []);
+  useEffect(() => {
+    let off = null, alive = true;
+    try { const s = JSON.parse(localStorage.getItem("truckLoadBuilder.offsite") || "null"); if (s) setStock(s); } catch { /* none kept */ }
+    (async () => {
+      try {
+        const db = window.toolkitUse && (await window.toolkitUse("db"));
+        if (!db || !alive) return;
+        off = db.doc("offsite/stock").onSnapshot((snap) => { if (snap.exists) setStock(snap.data()); }, () => {});
+      } catch { /* saved on this computer only */ }
+    })();
+    return () => { alive = false; if (off) off(); };
+  }, []);
+  const saveStock = async (next) => {
+    setStock(next);
+    try { localStorage.setItem("truckLoadBuilder.offsite", JSON.stringify(next)); } catch { /* too big or blocked */ }
+    try { const db = window.toolkitUse && (await window.toolkitUse("db")); if (db) await db.doc("offsite/stock").set(next); } catch { /* kept on this computer */ }
+  };
+  const availability = useMemo(() => (stock?.base ? runningAvailability(stock, OFF_CODES) : uploadedAvail), [stock, uploadedAvail, OFF_CODES]);
   const [needs, setNeeds] = useState(null); // array
   const [needsFlagged, setNeedsFlagged] = useState([]); // item numbers whose pallet count looked off
   const [selectedWarehouse, setSelectedWarehouse] = useState(null);
@@ -724,7 +748,11 @@ export default function TruckLoadBuilder() {
     try {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: "array" });
-      setAvailability(parseAvailabilityWorkbook(wb));
+      const parsed = parseAvailabilityWorkbook(wb);
+      setAvailability(parsed);
+      // A new pallet list becomes the starting count for off-site stock (dated today; the date can be changed below it).
+      const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      await saveStock({ base: baseFromAvailability(parsed, today), bols: stock?.bols || {} });
     } catch (err) {
       setError(`Couldn't read that Excel file: ${err.message}`);
     } finally {
@@ -786,7 +814,9 @@ export default function TruckLoadBuilder() {
           loading={loadingAvail}
           status={
             availability
-              ? availability.kind === "totals"
+              ? availability.baseDate
+                ? `${availability.size} parts · list from ${+availability.baseDate.slice(5, 7)}/${+availability.baseDate.slice(8, 10)}${availability.bolCount ? ` + ${availability.bolCount} BOL${availability.bolCount === 1 ? "" : "s"}` : ""}`
+                : availability.kind === "totals"
                 ? `${availability.size} parts · totals list, skids worked out`
                 : `${availability.size} parts · pallet list${availability.duplicates ? ` (${availability.duplicates} repeated rows skipped)` : ""}`
               : "No file uploaded yet"
@@ -802,6 +832,8 @@ export default function TruckLoadBuilder() {
           status={needs && needs.length ? `${needs.length} items needed` : "No file uploaded yet"}
         />
       </div>
+
+      <OffsiteStock TK={TK} codes={OFF_CODES} stock={stock} availability={availability?.baseDate ? availability : null} onSave={saveStock} />
 
       {error && <div style={banner("red")}>{error}</div>}
       {availability?.kind === "totals" && (
