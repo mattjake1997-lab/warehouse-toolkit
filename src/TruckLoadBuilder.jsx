@@ -6,6 +6,7 @@ import { estimateWeight, UNRELIABLE_WEIGHT_ITEMS, isKnownWeight } from "./weight
 import { SignaturePreview, SignaturePad } from "./signature.jsx";
 import TK, { offsiteCodes } from "./settings.js";
 import OffsiteStock from "./OffsiteStock.jsx";
+import LoadEmail from "./LoadEmail.jsx";
 import { runningAvailability, baseFromAvailability } from "./offsite.js";
 
 // Point pdf.js at its worker. If your app already configures this elsewhere
@@ -433,6 +434,7 @@ export default function TruckLoadBuilder() {
   // Off-site stock: the saved pallet list plus the BOLs added since. Kept in the toolkit's saved data
   // (or this computer if that isn't there) so it carries over to the next visit.
   const [stock, setStock] = useState(null);
+  const [emailFor, setEmailFor] = useState(null); // the BOL whose email is showing
   const OFF_CODES = useMemo(() => [...new Set(Object.values(offsiteCodes))], []);
   useEffect(() => {
     let off = null, alive = true;
@@ -717,7 +719,7 @@ export default function TruckLoadBuilder() {
         bolNumber,
         signatureName: selectedSignature,
       });
-      logFinalizedLoad({
+      const record = {
         date: todayStr(),
         timestamp: new Date().toISOString(),
         warehouse,
@@ -727,7 +729,9 @@ export default function TruckLoadBuilder() {
         totalSkids: skidsUsed,
         totalSpots: Math.ceil(spotsUsed),
         items: lineItems.map((li) => ({ item: li.item, skids: li.skids, weight: li.weight })),
-      });
+      };
+      logFinalizedLoad(record);
+      setEmailFor(record);
       // The truck is done: clear it so the next one starts fresh. Its skids now
       // count as ordered via today's BOL log.
       setTrucks((prev) => ({ ...prev, [warehouse]: EMPTY_LINES }));
@@ -863,6 +867,7 @@ export default function TruckLoadBuilder() {
       )}
 
       {notice && <div style={banner("green")}>{notice}</div>}
+      {emailFor && <LoadEmail record={emailFor} TK={TK} onClose={() => setEmailFor(null)} />}
 
       {warehousesPresent.length > 0 && (
         <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
@@ -1278,6 +1283,7 @@ export default function TruckLoadBuilder() {
                   <td style={cellStyle}>{h.totalSkids}</td>
                   <td style={cellStyle}>{h.signatureName || "—"}</td>
                   <td style={{ ...cellStyle, textAlign: "right" }}>
+                    <button onClick={() => { setEmailFor(h); window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ marginRight: 8 }}>Email</button>
                     {h.date === todayStr() && <button onClick={() => releaseLoad(h)}>Release</button>}
                   </td>
                 </tr>
