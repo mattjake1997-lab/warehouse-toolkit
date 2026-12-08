@@ -625,6 +625,7 @@ export default function TruckLoadBuilder() {
 
   const addToTruck = (row, qty) => {
     if (qty <= 0) return;
+    window.toolkitStart?.();
     setNotice(null);
     setLines((prev) =>
       addSkidsToLines(prev, {
@@ -641,6 +642,7 @@ export default function TruckLoadBuilder() {
   const addOtherPart = ({ item, description, qty }) => {
     const it = String(item).trim();
     if (!it || !(qty > 0)) return;
+    window.toolkitStart?.();
     setNotice(null);
     setLines((prev) =>
       addSkidsToLines(prev, {
@@ -656,6 +658,7 @@ export default function TruckLoadBuilder() {
 
   const autoFill = () => {
     if (!needs || !availability) return;
+    window.toolkitStart?.();
     setNotice(null);
     setLines((prev) => fillTruck({ needs, availability, booked, trucks, warehouse: active, lines: prev }));
   };
@@ -731,6 +734,7 @@ export default function TruckLoadBuilder() {
         items: lineItems.map((li) => ({ item: li.item, skids: li.skids, weight: li.weight })),
       };
       logFinalizedLoad(record);
+      window.toolkitLog?.("truck", "BOL made", { warehouse, skids: skidsUsed, spots: Math.ceil(spotsUsed), weight: totalWeight || null, trucks: 1 });
       setEmailFor(record);
       // The truck is done: clear it so the next one starts fresh. Its skids now
       // count as ordered via today's BOL log.

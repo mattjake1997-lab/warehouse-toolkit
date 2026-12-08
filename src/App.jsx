@@ -519,6 +519,7 @@ export default function App() {
   const setFile = (key, nameKey, isEAB = false) => (rows, name) => setData(d => ({...d, [key]:rows, [nameKey]:name}))
 
   const handleFileUpload = (key, nameKey, isEAB = false) => (file) => {
+    window.toolkitStart?.()
     if (!file) return
     const reader = isEAB ? readExcelEAB : readExcel
     reader(file).then(rows => setData(d => ({...d, [key]:rows, [nameKey]:file.name}))).catch((err) => alert(err && err.userMessage ? `${file.name}: ${err.userMessage}` : `Could not read ${file.name}. Make sure it's an Excel or CSV file.`))
@@ -630,7 +631,7 @@ export default function App() {
           )}
           {canReconcile && (
             <div style={{ display:'flex', gap:10, alignItems:'center' }}>
-              <button onClick={() => setShowPrint(true)} style={{
+              <button onClick={() => { setShowPrint(true); window.toolkitLog?.('audit', 'Audit report', { accuracy: overallPct, exceptions: allIssues.length }) }} style={{
                 padding:'9px 18px', borderRadius:7, border:'1px solid var(--accent)',
                 background:'var(--accent)', color:'#fff', fontWeight:700, fontSize:14, display:'flex', alignItems:'center', gap:8
               }}>Download PDF report</button>

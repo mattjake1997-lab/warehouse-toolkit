@@ -16,6 +16,12 @@ window.toolkitUse=function(name){
   var p=Promise.resolve(c.use(name)).catch(function(){return null});
   return (name==="db"&&c===top)?p.then(function(db){return db?wrapDb(db):db}):p;
 };
+/* Usage log for the monthly Usage report: what each tool did and how long it took (from the first file to the download). */
+window.toolkitStart=function(){if(!window.__tkT0)window.__tkT0=Date.now()};
+window.toolkitLog=function(tool,action,stats){try{var d=new Date(),p=function(n){return(n<10?"0":"")+n},day=d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()),o={tool:tool,action:action,at:d.toISOString(),day:day,month:day.slice(0,7)};
+  if(window.__tkT0){var s=Math.round((Date.now()-window.__tkT0)/1000);if(s>0&&s<4*3600)o.secs=s;window.__tkT0=0}
+  for(var k in (stats||{}))if(stats[k]!=null&&stats[k]!=="")o[k]=stats[k];
+  window.toolkitUse("db").then(function(db){if(db)return db.collection("usage").add(o)}).catch(function(){})}catch(e){}};
 /* The database belongs to the toolkit page, and it only accepts plain objects made on that page. Objects built in this tab
    come from a different window, so every body, query value and option is copied over to the toolkit page before it is sent. */
 function tp(v){if(v===null||v===undefined||typeof v!=="object")return v;try{return window.parent.JSON.parse(JSON.stringify(v))}catch(e){return v}}
@@ -1612,7 +1618,7 @@ function recordOf(t,day,repName,res){
 async function saveDay(){
   if(!state.db||state.saving)return;
   const t=last.t;state.saving=true;render();
-  try{await state.db.collection('days').doc(state.day).set(recordOf(t,state.day,null,last));await saveLogDays();toast(`Saved ${fmtShort(state.day)}. ${fmt(t.carryOut.length)} pallets carry into ${fmtShort(nextWorkday(state.day))}.`)}
+  try{await state.db.collection('days').doc(state.day).set(recordOf(t,state.day,null,last));await saveLogDays();toolkitLog('d2s','Day saved',{days:1,opps:t.opps,done:t.done});toast(`Saved ${fmtShort(state.day)}. ${fmt(t.carryOut.length)} pallets carry into ${fmtShort(nextWorkday(state.day))}.`)}
   catch(e){console.error(e);toast(e&&e.code==='quota_exceeded'?'The daily log is full. Delete some old days and try again.':saveErr(e,'the day'))}
   state.saving=false;render();
 }
@@ -1624,7 +1630,7 @@ async function saveAll(){
     try{await state.db.collection('days').doc(d.day).set(recordOf(d.res.t,d.day,d.rep.file.name,d.res));ok++}
     catch(e){toast(e&&e.code==='quota_exceeded'?'The daily log is full. Delete some old days and try again.':`Couldn’t save ${fmtShort(d.day)}. Saved ${ok} of ${graded.length}.`);break}
   }
-  if(ok)await saveLogDays();
+  if(ok){await saveLogDays();toolkitLog('d2s','Days saved',{days:ok})}
   if(ok===graded.length)toast(`Saved ${ok} day${ok===1?'':'s'} to the daily log.`);
   state.saving=false;render();
 }
@@ -1700,6 +1706,7 @@ renderWatch();
 
 /* ---------- Loading files ---------- */
 async function loadFiles(k,fileList){
+  toolkitStart();
   const files=[...fileList];if(!files.length)return;
   state.busy[k]=true;state.errors[k]=[];renderBays();
   await new Promise(r=>setTimeout(r,30));

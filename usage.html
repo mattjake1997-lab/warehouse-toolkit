@@ -1,0 +1,246 @@
+<!DOCTYPE html><html lang="en"><head><script>/* Opened as a tab of the Warehouse Toolkit. Saving data and downloading files go through the toolkit page
+   (runtime.js), so every tab uses the same saved data. toolkitUse(name) gets that from the page. */
+if(window.parent===window){location.replace("index.html");}
+/* Company details (sites, addresses, names, weights...) come from the settings file imported on the toolkit page. */
+window.TK=(function(){try{return window.parent.toolkitRuntime.settings()||{}}catch(e){return {}}})();
+(function(){var inTab=window.parent!==window, top=null;
+try{if(inTab&&window.parent.claude&&window.parent.claude.use)top=window.parent.claude}catch(e){}
+window.toolkitSave=function(filename,data){return new Promise(function(res,rej){
+  var id=Math.random().toString(36).slice(2);
+  function h(e){var d=e.data;if(e.source===window.parent&&d&&d.type==="toolkit-saved"&&d.id===id){removeEventListener("message",h);d.ok?res({status:d.status||"saved"}):rej({code:d.code||"unavailable",message:d.message||""})}}
+  addEventListener("message",h);window.parent.postMessage({type:"toolkit-save",id:id,filename:filename,data:data},(location.origin&&location.origin!=="null")?location.origin:"*");});};
+window.toolkitUse=function(name){
+  if(inTab&&name==="downloads") return Promise.resolve({save:function(o){return window.toolkitSave(o.filename,o.data)}});
+  var c=top||(window.claude&&window.claude.use?window.claude:null);
+  if(!c)return Promise.resolve(null);
+  var p=Promise.resolve(c.use(name)).catch(function(){return null});
+  return (name==="db"&&c===top)?p.then(function(db){return db?wrapDb(db):db}):p;
+};
+/* Usage log for the monthly Usage report: what each tool did and how long it took (from the first file to the download). */
+window.toolkitStart=function(){if(!window.__tkT0)window.__tkT0=Date.now()};
+window.toolkitLog=function(tool,action,stats){try{var d=new Date(),p=function(n){return(n<10?"0":"")+n},day=d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()),o={tool:tool,action:action,at:d.toISOString(),day:day,month:day.slice(0,7)};
+  if(window.__tkT0){var s=Math.round((Date.now()-window.__tkT0)/1000);if(s>0&&s<4*3600)o.secs=s;window.__tkT0=0}
+  for(var k in (stats||{}))if(stats[k]!=null&&stats[k]!=="")o[k]=stats[k];
+  window.toolkitUse("db").then(function(db){if(db)return db.collection("usage").add(o)}).catch(function(){})}catch(e){}};
+/* The database belongs to the toolkit page, and it only accepts plain objects made on that page. Objects built in this tab
+   come from a different window, so every body, query value and option is copied over to the toolkit page before it is sent. */
+function tp(v){if(v===null||v===undefined||typeof v!=="object")return v;try{return window.parent.JSON.parse(JSON.stringify(v))}catch(e){return v}}
+function wrapQuery(q){return {where:function(f,op,v){return wrapQuery(q.where(f,op,tp(v)))},orderBy:function(f,d){return wrapQuery(q.orderBy(f,d))},limit:function(n){return wrapQuery(q.limit(n))},
+  get:function(){return q.get()},onSnapshot:function(n,e){return q.onSnapshot(n,e)}}}
+function wrapDoc(d){return {id:d.id,path:d.path,get:function(){return d.get()},set:function(x){return d.set(tp(x))},update:function(x){return d.update(tp(x))},
+  delete:function(){return d["delete"]()},acquire:function(o){return d.acquire(tp(o))},onSnapshot:function(n,e){return d.onSnapshot(n,e)},collection:function(p){return wrapColl(d.collection(p))}}}
+function wrapColl(c){var w=wrapQuery(c);w.path=c.path;w.doc=function(id){return wrapDoc(id===undefined?c.doc():c.doc(id))};w.add=function(x){return c.add(tp(x)).then(wrapDoc)};return w}
+function wrapDb(db){return {doc:function(p){return wrapDoc(db.doc(p))},collection:function(p){return wrapColl(db.collection(p))}}}
+try{var t=window.parent.document.documentElement.getAttribute("data-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}})();</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}details.howto{border-top:1px solid var(--line);padding-top:18px;margin-top:12px}
+details.howto summary{cursor:pointer;font-weight:600;font-size:15px;color:var(--ink);list-style:none;display:inline-flex;gap:6px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+details.howto summary::before{content:"▸";font-size:11px}
+details[open].howto summary::before{content:"▾"}
+details.howto ol{margin:14px 0 12px;padding-left:22px;display:flex;flex-direction:column;gap:8px;max-width:88ch;font-size:14.5px}
+details.howto .more{color:var(--muted);font-size:13.5px;display:flex;flex-direction:column;gap:6px;max-width:88ch}
+details.howto .more b{color:var(--ink)}
+</style><!--toolkit-theme--><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap"><style>/* Toolkit theme. The :not(#id) raises this above the page's own light and dark settings. */
+html:root:not(#toolkit-theme){--bg:#000000;--panel:#0a0d0a;--ink:#eef2ee;--muted:#94a294;--line:#1a231a;--accent:#00c800;--display:"Inter",system-ui,sans-serif;--body:"Inter",system-ui,sans-serif;--mono:"IBM Plex Mono","Courier New",monospace;color-scheme:dark;--accent-ink:#001a00;--steel:#29e029;--ok:#3dba78;--ok-bg:#0a1f14;--warn:#e8b84b;--warn-bg:#1a1205;--bad:#f06060;--bad-bg:#1a0808;}
+body{background:var(--bg);color:var(--ink)}
+h1,h2,h3{font-stretch:normal!important;letter-spacing:-.01em}
+h1 mark{background:none!important;color:var(--accent)}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:#242f24;border-radius:3px}::-webkit-scrollbar-track{background:transparent}</style><!--/toolkit-theme--><!--toolkit-accent--><style>/* Purple marks secondary details (how-to sections, links, focus, selection). Green stays the main action color. */
+:root{--accent2:#964dff;--accent2-light:#b48bff}
+::selection{background:rgba(150,77,255,.45);color:#fff}
+:focus-visible{outline-color:var(--accent2-light)!important}
+:is(p,li,td,span) > a:not([class]){color:var(--accent2-light)}
+details>summary{color:var(--accent2-light)}
+details>summary::marker{color:var(--accent2)}
+details[open]{border-left:3px solid var(--accent2);padding-left:12px}
+
+</style><!--/toolkit-accent-->
+
+<title>Usage</title>
+<style>
+:root{--bg:#eef0f2;--panel:#fff;--ink:#1b2128;--muted:#5d6874;--line:#d3d8de;--accent:#00c800;--accent-ink:#001a00;--ok:#1f7a4d;--warn:#9a6200;
+  --display:"Inter",system-ui,sans-serif;--body:"Inter",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 16px 48px;display:grid;gap:18px}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(28px,5vw,38px);line-height:1.05;margin:0}
+.sub{color:var(--muted);margin:4px 0 0;max-width:80ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.month{display:flex;align-items:center;gap:8px}
+.month b{font:700 20px var(--display);min-width:170px;text-align:center}
+.btn{font:600 14px var(--body);border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;padding:8px 14px;cursor:pointer;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--accent)} .btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 12px;display:grid;gap:2px;text-align:center}
+.tile b{font:700 28px var(--mono);font-variant-numeric:tabular-nums;line-height:1.1}
+.tile span{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tile small{color:var(--muted);font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:12px;min-width:0}
+.card h2{margin:0;font-size:17px}
+.tbl{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+td.n{font-family:var(--mono);text-align:right;white-space:nowrap} th.n{text-align:right}
+tr.off td{color:var(--muted)}
+.none{color:var(--muted);font-size:14px;margin:0}
+.hand{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.hand label{display:grid;gap:4px;font-size:12.5px;color:var(--muted)}
+.hand input{font:600 14px var(--mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+details summary{cursor:pointer;font-weight:600}
+.note{font-size:12.5px;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:50}
+@media (max-width:760px){.tiles,.hand{grid-template-columns:repeat(2,1fr)}}
+@media print{.noprint{display:none!important}body{background:#fff;color:#000}.card,.tile{border-color:#bbb;break-inside:avoid}.wrap{padding:0}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head><body>
+<div class="wrap">
+  <header>
+    <h1>Usage</h1>
+    <p class="sub">What the tools did each month and how long it took, counted from the first file dropped in to the download. Every tool adds to this on its own.</p>
+  </header>
+  <div class="bar">
+    <div class="month"><button class="btn noprint" id="prev" aria-label="Previous month">‹</button><b id="mname"></b><button class="btn noprint" id="next" aria-label="Next month">›</button></div>
+    <div class="noprint" style="display:flex;gap:10px"><button class="btn" id="print">Print</button><button class="btn primary" id="xlsx">Download month (Excel)</button></div>
+  </div>
+  <div class="tiles" id="tiles"></div>
+  <div class="card"><h2>By tool</h2><div class="tbl"><table id="byTool"></table></div>
+    <p class="note" id="estNote"></p></div>
+  <div class="card noprint">
+    <details id="handBox"><summary>Time saved: how long each job takes by hand</summary>
+      <p class="note">Type how many minutes each job takes without the tool. Time saved is that, times what the tool did, minus the time spent in the tool. Leave a box blank to skip that tool.</p>
+      <div class="hand" id="hand"></div>
+    </details>
+  </div>
+  <div class="card"><h2>Day by day</h2><div class="tbl"><table id="log"></table></div></div>
+</div>
+<script>
+(function(){
+const TOOLS=[
+  {k:"truck",name:"Truck Load Builder",unit:"BOL",units:e=>e.action==="BOL made"?1:0},
+  {k:"audit",name:"Pallet Audit",unit:"report",units:()=>1},
+  {k:"renamer",name:"MFN Renamer",unit:"file",units:e=>+e.files||0},
+  {k:"serial",name:"Serial Finder",unit:"serial",units:e=>+e.serials||0},
+  {k:"asn",name:"ASN Check",unit:"file",units:e=>+e.files||0},
+  {k:"d2s",name:"Dock to Stock",unit:"day",units:e=>+e.days||0},
+  {k:"prio",name:"Dock Priority",unit:"export",units:()=>1},
+  {k:"ledger",name:"BOL Tracker",unit:"BOL",units:e=>+e.bols||0},
+];
+const T=Object.fromEntries(TOOLS.map(t=>[t.k,t]));
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=n=>Math.round(n).toLocaleString();
+const dur=s=>{if(!s&&s!==0)return"—";s=Math.round(s);if(s<60)return s+" sec";const m=Math.round(s/60);if(m<60)return m+" min";const h=Math.floor(m/60);return h+" hr"+(m%60?" "+(m%60)+" min":"")};
+const plural=(n,w)=>`${fmt(n)} ${w}${Math.round(n)===1?"":"s"}`;
+const toast=m=>{const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)};
+let db=null, all=[], hand={}, month=new Date().toISOString().slice(0,7);
+{const d=new Date();month=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
+const MN=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const mlabel=m=>MN[+m.slice(5)-1]+" "+m.slice(0,4);
+const shift=(m,n)=>{let y=+m.slice(0,4),mo=+m.slice(5)-1+n;y+=Math.floor(mo/12);mo=((mo%12)+12)%12;return y+"-"+String(mo+1).padStart(2,"0")};
+
+function what(e){
+  switch(e.tool){
+    case"truck":return e.action==="BOL made"?`BOL for ${e.warehouse||"?"}: ${plural(e.skids||0,"skid")}${e.weight?`, ${fmt(e.weight)} lbs`:""}`:`${e.action}: ${e.bols||0}`;
+    case"audit":return `Audit report${e.accuracy!=null?`, ${e.accuracy}% accurate`:""}${e.exceptions!=null?`, ${plural(e.exceptions,"exception")}`:""}`;
+    case"renamer":return `${plural(e.files||0,"file")} renamed`;
+    case"serial":return `${plural(e.serials||0,"serial")} found`;
+    case"asn":return `${plural(e.files||0,"file")}, ${fmt(e.rows||0)} rows, ${fmt(e.fixes||0)} fix${e.fixes===1?"":"es"}`+(/needs/.test(e.action)?" (needs fixing)":"");
+    case"d2s":return e.days>1?`${e.days} days saved`:`Day saved${e.opps!=null?`: ${e.done}/${e.opps} put away in 24h`:""}`;
+    case"prio":return `Priority list: ${plural(e.parts||0,"part")}`;
+    case"ledger":return e.action==="BOLs read"?`${plural(e.bols||0,"BOL")} read`:"Shipments report saved";
+  }
+  return e.action||"";
+}
+function summary(evs){
+  return TOOLS.map(t=>{
+    const es=evs.filter(e=>e.tool===t.k), timed=es.filter(e=>e.secs);
+    const units=es.reduce((s,e)=>s+t.units(e),0), secs=timed.reduce((s,e)=>s+e.secs,0);
+    let extra="";
+    if(t.k==="truck"){const b=es.filter(e=>e.action==="BOL made");const sk=b.reduce((s,e)=>s+(+e.skids||0),0);const ob=es.filter(e=>e.action!=="BOL made").reduce((s,e)=>s+(+e.bols||0),0);extra=`${plural(b.length,"BOL")}, ${plural(sk,"skid")}${ob?`, ${ob} off-site BOLs logged`:""}`}
+    else if(t.k==="audit"){const last=es.filter(e=>e.accuracy!=null).sort((a,b)=>a.at<b.at?1:-1)[0];extra=`${plural(es.length,"report")}${last?`, last one ${last.accuracy}%`:""}`}
+    else if(t.k==="asn"){extra=`${plural(units,"file")}, ${fmt(es.reduce((s,e)=>s+(+e.rows||0),0))} rows`}
+    else if(t.k==="d2s"){extra=plural(units,"day")+" saved"}
+    else if(t.k==="ledger"){const rep=es.filter(e=>e.action!=="BOLs read").length;extra=`${plural(units,"BOL")} read${rep?`, ${plural(rep,"report")}`:""}`}
+    else extra=plural(units,t.unit);
+    const mins=parseFloat(hand[t.k]);
+    const saved=isFinite(mins)&&mins>0&&units?Math.max(0,units*mins*60-secs):null;
+    return {t,uses:es.length,days:new Set(es.map(e=>e.day)).size,units,extra,secs,avg:timed.length?secs/timed.length:null,saved};
+  });
+}
+function render(){
+  $("mname").textContent=mlabel(month);
+  const evs=all.filter(e=>e.month===month).sort((a,b)=>a.at<b.at?1:-1);
+  const rows=summary(evs);
+  const g=k=>rows.find(r=>r.t.k===k);
+  const bols=evs.filter(e=>e.tool==="truck"&&e.action==="BOL made");
+  const secs=rows.reduce((s,r)=>s+r.secs,0), saved=rows.reduce((s,r)=>s+(r.saved||0),0), anySaved=rows.some(r=>r.saved!=null);
+  const tile=(v,l,s)=>`<div class="tile"><b>${v}</b><span>${l}</span>${s?`<small>${s}</small>`:""}</div>`;
+  $("tiles").innerHTML=
+    tile(fmt(evs.length),"Times used",`${rows.filter(r=>r.uses).length} of ${TOOLS.length} tools`)+
+    tile(fmt(new Set(evs.map(e=>e.day)).size),"Days used","")+
+    tile(dur(secs),"Time in the tools","first file to download")+
+    tile(anySaved?dur(saved):"—","Time saved",anySaved?"estimate":"fill in the by-hand times")+
+    tile(fmt(bols.length),"Trucks (BOLs made)","")+
+    tile(fmt(bols.reduce((s,e)=>s+(+e.skids||0),0)),"Skids on BOLs","")+
+    tile(fmt(g("renamer").units),"Files renamed","")+
+    tile(fmt(g("serial").units),"Serials found","");
+  $("byTool").innerHTML=`<thead><tr><th>Tool</th><th class="n">Times used</th><th class="n">Days used</th><th>What it did</th><th class="n">Avg time per use</th><th class="n">Time saved</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr class="${r.uses?"":"off"}"><td><b>${esc(r.t.name)}</b></td><td class="n">${r.uses}</td><td class="n">${r.days}</td><td>${r.uses?esc(r.extra):"Not used"}</td><td class="n">${dur(r.avg)}</td><td class="n">${r.saved!=null?dur(r.saved):"—"}</td></tr>`).join("")+"</tbody>";
+  $("estNote").textContent=evs.some(e=>e.backfill)?"Some rows come from history the tools already kept (BOLs from Load history, Dock to Stock saved days), so they have no time recorded.":"";
+  $("log").innerHTML=evs.length?`<thead><tr><th>Date</th><th>Time</th><th>Tool</th><th>What it did</th><th class="n">How long</th></tr></thead><tbody>`+
+    evs.map(e=>`<tr><td style="white-space:nowrap">${e.day.slice(5).replace("-","/")}</td><td style="white-space:nowrap">${e.backfill?"—":new Date(e.at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</td><td>${esc((T[e.tool]||{}).name||e.tool)}</td><td>${esc(what(e))}</td><td class="n">${dur(e.secs)}</td></tr>`).join("")+"</tbody>"
+    :`<tbody><tr><td class="none">Nothing logged for ${mlabel(month)} yet.</td></tr></tbody>`;
+  $("next").disabled=month>=new Date().toISOString().slice(0,7);
+}
+function renderHand(){
+  $("hand").innerHTML=TOOLS.map(t=>`<label>${esc(t.name)}: minutes per ${t.unit}<input type="number" min="0" step="0.1" data-k="${t.k}" value="${esc(hand[t.k]??"")}" placeholder="—"></label>`).join("");
+  $("hand").querySelectorAll("input").forEach(i=>i.onchange=async()=>{hand[i.dataset.k]=i.value;render();try{if(db)await db.doc("usage-settings/byhand").set({...hand})}catch(e){}});
+}
+// Older history the tools already kept, from before this log started.
+async function backfill(evs){
+  const out=[];
+  const firstOf=k=>evs.filter(e=>e.tool===k).map(e=>e.at).sort()[0]||"9999";
+  try{
+    const h=JSON.parse(localStorage.getItem("truckLoadBuilder.loadHistory")||"[]"), cut=firstOf("truck");
+    for(const r of h){const at=r.timestamp||(r.date+"T12:00:00Z");if(at>=cut||!r.date)continue;
+      const day=/^\d{4}-\d{2}-\d{2}$/.test(r.date)?r.date:new Date(at).toISOString().slice(0,10);
+      out.push({tool:"truck",action:"BOL made",at,day,month:day.slice(0,7),warehouse:r.warehouse,skids:r.totalSkids,trucks:1,backfill:true})}
+  }catch(e){}
+  try{
+    const cut=firstOf("d2s"), s=await db.collection("days").get();
+    for(const d of s.docs){const day=d.id;if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day+"T23">=cut)continue;
+      const x=d.data()||{};out.push({tool:"d2s",action:"Day saved",at:day+"T17:00:00Z",day,month:day.slice(0,7),days:1,backfill:true,...(x.opportunities!=null?{opps:x.opportunities,done:x.done}:{})})}
+  }catch(e){}
+  return out;
+}
+async function load(){
+  try{db=await window.toolkitUse("db")}catch(e){}
+  if(!db){$("tiles").innerHTML='<p class="none">Saved data isn\'t available in this view.</p>';return}
+  try{const h=await db.doc("usage-settings/byhand").get();if(h.exists)hand=h.data()||{}}catch(e){}
+  renderHand();
+  let evs=[];
+  try{const s=await db.collection("usage").get();evs=s.docs.map(d=>d.data())}catch(e){}
+  all=evs.concat(await backfill(evs));
+  render();
+}
+$("prev").onclick=()=>{month=shift(month,-1);render()};
+$("next").onclick=()=>{month=shift(month,1);render()};
+$("print").onclick=()=>window.print();
+$("xlsx").onclick=async()=>{
+  if(!window.XLSX){toast("The Excel maker didn't load. Reload and try again");return}
+  const evs=all.filter(e=>e.month===month).sort((a,b)=>a.at<b.at?-1:1), rows=summary(evs);
+  const wb=XLSX.utils.book_new();
+  const s1=XLSX.utils.json_to_sheet(rows.map(r=>({Tool:r.t.name,"Times used":r.uses,"Days used":r.days,"What it did":r.uses?r.extra:"Not used","Minutes in the tool":Math.round(r.secs/60),"Avg minutes per use":r.avg!=null?+(r.avg/60).toFixed(1):"","Minutes saved (est.)":r.saved!=null?Math.round(r.saved/60):""})));
+  s1["!cols"]=[22,11,10,46,18,18,20].map(w=>({wch:w}));
+  const s2=XLSX.utils.json_to_sheet(evs.map(e=>({Date:e.day,Time:e.backfill?"":new Date(e.at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}),Tool:(T[e.tool]||{}).name||e.tool,"What it did":what(e),"Minutes":e.secs?+(e.secs/60).toFixed(1):""})));
+  s2["!cols"]=[11,9,20,56,9].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb,s1,"Summary");XLSX.utils.book_append_sheet(wb,s2,"Day by day");
+  const name=`Toolkit usage ${mlabel(month)}.xlsx`, blob=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  try{const dl=await window.toolkitUse("downloads");if(dl){await dl.save({filename:name,data:blob});toast("Saved "+name);return}}catch(e){if(e&&e.code==="declined")return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();
+};
+load();
+})();
+</script>
+</body></html>

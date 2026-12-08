@@ -70,6 +70,8 @@ export default function OffsiteStock({ TK, codes, stock, availability, onSave })
       const id = b.no || `${b.date}-${b.from}-${b.to}-${b.key}`;
       next[id] = { no: b.no, date: b.date, from: b.from, to: b.to, lines: b.lines, total: b.total, file: b.file, addedAt: new Date().toISOString() };
     }
+    const n = Object.keys(next).length - Object.keys(bols).length;
+    if (n > 0) window.toolkitLog?.("truck", "Off-site BOLs added", { bols: n });
     onSave({ ...stock, bols: next });
     setPending((p) => p.filter((x) => !(keys.includes(x.key) && ready(x))));
   };
