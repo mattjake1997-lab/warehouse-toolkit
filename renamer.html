@@ -242,6 +242,8 @@ h1 mark{background:linear-gradient(transparent 55%,var(--accent) 55%);color:inhe
   const NEW_FILE_RE=(()=>{try{return TK.renamer&&TK.renamer.newFileMatch?new RegExp(TK.renamer.newFileMatch,"i"):null}catch(e){return null}})();
   // The hand-filled Metronet Supply receiving form is also recognised by its own boxes (Vendor Name, PO Number,
   // Item Description / Printed Name), so it starts a new file even on a computer without the settings file.
+  // The new-shipment sheet's title, but not the same name in a ship-to address ("..., LLC" on a vendor's packing list).
+  const sheetTitle=t=>{ if(!NEW_FILE_RE) return false; const addr=new RegExp("(?:"+NEW_FILE_RE.source+")\\s*,?\\s*L\\.?\\s*L\\.?\\s*C","gi"); return NEW_FILE_RE.test(t.replace(addr,"")); };
   const formLike=t=>/Vendor\s*Name/i.test(t)&&/P\.?\s*O\.?\s*Num/i.test(t)&&/Printed\s*Name|Item\s*Desc/i.test(t);
   // Where the handwritten PO number sits on that form: the box just under the "PO Number" label.
   // (The word list leaves out two-letter words like "PO", so it goes by "Number": the PO box's label is the
@@ -517,7 +519,7 @@ h1 mark{background:linear-gradient(transparent 55%,var(--accent) 55%);color:inhe
         if(!MFN_RE.test(text)){ const sp=bestSpot(info.sig); if(sp){ try{ info.spot=await readSpot(ocr,rotated(orig,angle),sp.box); }catch(e){} } }
         // The hand-filled form: read the PO box itself (the handwriting is easier to read on its own, zoomed in).
         MFN_RE.lastIndex=0;
-        if(!info.spot&&!MFN_RE.test(text)&&(formLike(text)||(NEW_FILE_RE&&NEW_FILE_RE.test(text)))){ const fb=formPoBox(info.words||[]); if(fb){
+        if(!info.spot&&!MFN_RE.test(text)&&(formLike(text)||sheetTitle(text))){ const fb=formPoBox(info.words||[]); if(fb){
           const upO=rotated(orig,angle);
           // A zoomed picture of the handwritten PO box goes next to the number, so it can be typed in without opening the page.
           try{ const W=upO.width,H=upO.height,x0=fb[0]*W,y0=fb[1]*H,w=(fb[2]-fb[0])*W,h=(fb[3]-fb[1])*H, k=Math.min(1,320/w), cc=canvasOf(Math.round(w*k),Math.round(h*k));
@@ -532,8 +534,10 @@ h1 mark{background:linear-gradient(transparent 55%,var(--accent) 55%);color:inhe
     info.mfn=tallyMatches(text,MFN_RE)[0]||null;
     info.po=tallyMatches(text,PO_RE);
     info.guess=looseGuesses(text);
+    // "Page 2 of 2", "Page 2 / 5": a later page of the same packing slip.
+    { const m=/\bPage\s*:?\s*(\d{1,2})\s*(?:of|\/)\s*(\d{1,2})\b/i.exec(text); if(m&&+m[1]>=1&&+m[1]<=+m[2]) info.pageOf=[+m[1],+m[2]]; }
     // Hand-filled new-shipment forms (settings: renamer.newFileMatch) are always one page each.
-    info.manual=(!!NEW_FILE_RE&&NEW_FILE_RE.test(text))||formLike(text);   // the hand-filled form always starts a new shipment
+    info.manual=sheetTitle(text)||formLike(text);   // the hand-filled form always starts a new shipment
     page.cleanup();
     return info;
   }
@@ -559,11 +563,14 @@ h1 mark{background:linear-gradient(transparent 55%,var(--accent) 55%);color:inhe
     const num=p=>p.mfn||(p.po&&p.po[0])||(p.guess&&p.guess[0])||null;
     const starts=[0]; let cur=pages[0]&&pages[0].mfn, curNum=pages[0]&&num(pages[0]);
     for(let i=1;i<pages.length;i++){
-      const p=pages[i], n=num(p);
+      const p=pages[i], n=num(p), prev=pages[i-1];
+      // A later page of the same slip ("Page 2 of 2", or the page after a "Page 1 of 2") stays with it, even when
+      // the MFN is only printed on that later page. Only the RECEIVED stamp or the hand-written mark splits it.
+      const cont=!prev.manual&&(p.pageOf?p.pageOf[0]>1:!!(prev.pageOf&&prev.pageOf[0]<prev.pageOf[1]));
       // The hand-filled form is one page on its own, so the page after it starts a new file too.
-      const fresh=p.stamped||p.marked||p.manual||pages[i-1].manual||(p.mfn&&p.mfn!==cur)||(!p.mfn&&n&&n!==curNum&&n!==cur);
+      const fresh=p.stamped||p.marked||p.manual||prev.manual||(!cont&&((p.mfn&&p.mfn!==cur)||(!p.mfn&&n&&n!==curNum&&n!==cur)));
       if(fresh){starts.push(i);cur=p.mfn;curNum=n}
-      else if(!curNum&&n) curNum=n;
+      else { if(!cur&&p.mfn) cur=p.mfn; if(!curNum&&n) curNum=n; }
     }
     return starts;
   }
