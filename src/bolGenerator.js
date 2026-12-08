@@ -10,12 +10,10 @@ import {
   VerticalAlign,
   AlignmentType,
   BorderStyle,
-  ImageRun,
   ShadingType,
   HeightRule,
   TableLayoutType,
 } from "docx";
-import { signatureForBol } from "./signature.jsx";
 import { saveAs } from "file-saver";
 import { sites } from "./settings.js";
 
@@ -147,11 +145,13 @@ export function buildBolDocument({
   bolNumber,
   date,
   specialInstructions,
-  signatureName,
-  signatureImage,
+  from,
+  to,
 }) {
-  const shipFrom = WAREHOUSE_ADDRESSES[warehouse] || warehouse;
-  const shipTo = WAREHOUSE_ADDRESSES.MAIN || "";
+  // A load coming back: from the off-site warehouse to Metronet. A load going out: from Metronet (MAIN) to the warehouse.
+  const fromCode = from || warehouse, toCode = to || "MAIN";
+  const shipFrom = WAREHOUSE_ADDRESSES[fromCode] || fromCode;
+  const shipTo = WAREHOUSE_ADDRESSES[toCode] || toCode;
   const now = new Date();
   const displayDate = date || `${now.getMonth() + 1}/${now.getDate()}/${String(now.getFullYear()).slice(-2)}`;
   const grandTotal = lineItems.reduce((sum, li) => sum + Number(li.skids || 0), 0);
@@ -274,9 +274,6 @@ export function buildBolDocument({
 
   // ---- signatures ------------------------------------------------------------
   const S = [3700, 1300, 2300, 3500];
-  const sig = signatureImage
-    ? para([new ImageRun({ type: "png", data: signatureImage.data, transformation: { width: Math.round(signatureImage.width * 0.8), height: Math.round(signatureImage.height * 0.8) } })])
-    : para(run(" ", { size: 30 }));
   const sign = table(S, [
     row([cell(para(run("Note: Liability limitation for loss or damage in this shipment may be applicable. See 49 USC § 14706(c)(1)(A) and (B).", { bold: true, size: 16 }), { align: AlignmentType.CENTER }), { w: W, span: 4, v: VerticalAlign.CENTER })]),
     row([
@@ -284,8 +281,7 @@ export function buildBolDocument({
       cell([para(run("The carrier shall not make delivery of this shipment without payment of charges and all other lawful fees.", { size: 16 })), para([run("Shipper Signature ", { bold: true, size: 16 }), run("________________________________", { size: 16 })])], { w: S[2] + S[3], span: 2 }),
     ]),
     row([
-      cell([para(run("Shipper Signature/Date", { bold: true, size: 17 })), sig,
-        para(run(signatureName ? `${signatureName}   ${displayDate}` : "________________________________", { size: 16 })),
+      cell([para(run("Shipper Signature/Date", { bold: true, size: 17 })), para(run(" ", { size: 30 })), para(run("________________________________", { size: 16 })),
         para(run("This is to certify that the above-named materials are properly classified, packaged, marked, and labeled, and are in proper condition for transportation according to the applicable regulations of the DOT.", { size: 12 }))], { w: S[0] }),
       cell([para(run("Trailer Loaded:", { bold: true, size: 17 })), para(run(box + "By shipper", { size: 16 })), para(run(box + "By driver", { size: 16 }))], { w: S[1] }),
       cell([para(run("Freight Counted:", { bold: true, size: 17 })), para(run(box + "By shipper", { size: 16 })), para(run(box + "By driver/pallets said to contain", { size: 16 })), para(run(box + "By driver/pieces", { size: 16 }))], { w: S[2] }),
@@ -306,10 +302,10 @@ export function buildBolDocument({
 
 /** Builds the Bill of Lading and downloads it as a .docx. Same params as buildBolDocument. */
 export async function generateBOL(params) {
-  let signatureImage = null;
-  try { signatureImage = params.signatureName ? await signatureForBol(params.signatureName) : null; } catch { signatureImage = null; }
-  const doc = buildBolDocument({ ...params, signatureImage });
+  const doc = buildBolDocument(params);
   const blob = await Packer.toBlob(doc);
-  const filename = `BOL_${params.warehouse}_${params.bolNumber || "draft"}.docx`;
+  const filename = params.to && params.to !== "MAIN"
+    ? `BOL_MET_to_${params.to}_${params.bolNumber || "draft"}.docx`
+    : `BOL_${params.warehouse}_${params.bolNumber || "draft"}.docx`;
   saveAs(blob, filename);
 }

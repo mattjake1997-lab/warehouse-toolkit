@@ -3,10 +3,10 @@ import * as XLSX from "xlsx";
 import * as pdfjsLib from "pdfjs-dist";
 import { generateBOL, generateBolNumber, carrierForWarehouse } from "./bolGenerator";
 import { estimateWeight, UNRELIABLE_WEIGHT_ITEMS, isKnownWeight } from "./weightLookup";
-import { SignaturePreview, SignaturePad } from "./signature.jsx";
 import TK, { offsiteCodes } from "./settings.js";
 import OffsiteStock from "./OffsiteStock.jsx";
 import LoadEmail from "./LoadEmail.jsx";
+import OutboundBol from "./OutboundBol.jsx";
 import { runningAvailability, baseFromAvailability } from "./offsite.js";
 
 // Point pdf.js at its worker. If your app already configures this elsewhere
@@ -475,8 +475,6 @@ export default function TruckLoadBuilder() {
   });
   const [selectedSignature, setSelectedSignature] = useState(DEFAULT_SIGNATURE_NAMES[0] || "");
   const [newSignatureName, setNewSignatureName] = useState("");
-  const [padFor, setPadFor] = useState(null);
-  const [sigVersion, setSigVersion] = useState(0);
 
   const [loadHistory, setLoadHistory] = useState(() => {
     try {
@@ -560,7 +558,7 @@ export default function TruckLoadBuilder() {
   // Today's BOLs are taken off the stock until the count catches up. Once a BOL is added to Off-site stock,
   // the running count has already taken it off, so it isn't taken off twice.
   const todaysLoads = useMemo(
-    () => loadHistory.filter((h) => h.date === todayStr() && !(stock?.base && stock?.bols?.[String(h.bolNumber)])),
+    () => loadHistory.filter((h) => h.date === todayStr() && h.direction !== "out" && !(stock?.base && stock?.bols?.[String(h.bolNumber)])),
     [loadHistory, stock]
   );
   const booked = useMemo(() => summarizeBooked(todaysLoads), [todaysLoads]);
@@ -1103,7 +1101,7 @@ export default function TruckLoadBuilder() {
             />
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
-            <label style={{ fontSize: 13, color: "var(--text-secondary)" }}>Signature:</label>
+            <label style={{ fontSize: 13, color: "var(--text-secondary)" }} title="Kept in Load history. The BOL itself has blank signature lines to sign by hand.">Prepared by:</label>
             <select value={selectedSignature} onChange={(e) => setSelectedSignature(e.target.value)}>
               <option value="">(none selected)</option>
               {signatureNames.map((name) => (
@@ -1119,18 +1117,7 @@ export default function TruckLoadBuilder() {
               style={{ width: 140 }}
             />
             <button onClick={addSignatureName}>Add</button>
-            {selectedSignature && (
-              <button onClick={() => setPadFor(selectedSignature)}>Draw signature</button>
-            )}
           </div>
-          {selectedSignature && (
-            <div style={{ marginBottom: 12 }}>
-              <SignaturePreview name={selectedSignature} version={sigVersion} />
-            </div>
-          )}
-          {padFor && (
-            <SignaturePad name={padFor} onClose={() => setPadFor(null)} onSaved={() => setSigVersion((v) => v + 1)} />
-          )}
           <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: "0 0 10px" }}>
             BOL totals: {skidsUsed} pallets ·{" "}
             {totalWeight != null ? `${fmtNum(totalWeight)} lbs` : "no weights yet"}
@@ -1251,6 +1238,8 @@ export default function TruckLoadBuilder() {
         />
       )}
 
+      <OutboundBol codes={OFF_CODES} availability={availability} onMade={(r) => logFinalizedLoad({ ...r, date: todayStr(), signatureName: selectedSignature })} />
+
       {loadHistory.length > 0 && (
         <div
           style={{
@@ -1265,7 +1254,7 @@ export default function TruckLoadBuilder() {
             Load history ({loadHistory.length})
           </p>
           <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "0 0 10px" }}>
-            BOLs from today count as already ordered. Release one to put its skids back on the needs list.
+            Coming-back BOLs from today count as already ordered; Release one to put its skids back on the needs list. Outgoing BOLs (MET →) are listed only.
           </p>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
@@ -1282,13 +1271,13 @@ export default function TruckLoadBuilder() {
               {loadHistory.slice(0, 20).map((h, i) => (
                 <tr key={h.timestamp || i}>
                   <td style={cellStyle}>{h.date}</td>
-                  <td style={cellStyle}>{h.warehouse}</td>
+                  <td style={cellStyle}>{h.direction === "out" ? `MET → ${h.warehouse}` : h.warehouse}</td>
                   <td style={cellStyle}>{h.bolNumber}</td>
                   <td style={cellStyle}>{h.totalSkids}</td>
                   <td style={cellStyle}>{h.signatureName || "—"}</td>
                   <td style={{ ...cellStyle, textAlign: "right" }}>
-                    <button onClick={() => { setEmailFor(h); window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ marginRight: 8 }}>Email</button>
-                    {h.date === todayStr() && <button onClick={() => releaseLoad(h)}>Release</button>}
+                    {h.direction !== "out" && <button onClick={() => { setEmailFor(h); window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ marginRight: 8 }}>Email</button>}
+                    {h.direction !== "out" && h.date === todayStr() && <button onClick={() => releaseLoad(h)}>Release</button>}
                   </td>
                 </tr>
               ))}
