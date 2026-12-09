@@ -306,8 +306,10 @@ details.lay>.card{margin-top:12px}
     // Broken lines. Some files lose the line break between two units, so two rows end up on one line
     // (the first row's last value and the next row's serial get stuck together, like "1GGC54MXD6375J1K5").
     // Those are split back apart. The opposite, one row broken over two lines, is joined back together.
-    const W=head.length;
-    let body=rows.slice(hi+1), raw=(data.rawRows||[]).slice(hi+1);
+    // Blank column names at the end of the header (some files have 17 of them) don't count as columns. A row stuck onto
+    // the row before it lands in those blank columns, so it has to be split back out, not dropped with them.
+    let W=head.length; while(W>1&&head[W-1]==="") W--;
+    let body=rows.slice(hi+1).map(r=>{ r=[...r]; while(r.length>W&&String(r[r.length-1]).trim()==="") r.pop(); return r; }), raw=(data.rawRows||[]).slice(hi+1);
     if(data.kind==="csv"){
       const revs=new Map(); body.forEach(r=>{ if(r.length===W){ const v=String(r[W-1]).trim(); revs.set(v,(revs.get(v)||0)+1); } });
       const commonLast=[...revs.entries()].sort((a,b)=>b[1]-a[1]).map(e=>e[0]).find(v=>v!=="")||"";
@@ -343,7 +345,8 @@ details.lay>.card{margin-top:12px}
       body=fixedRows;
     }
     // Any row that still has more values than columns (Excel files, or a split that wasn't possible) is flagged.
-    body.forEach((r,ri)=>{ if(r.length>W&&r.slice(W).some(v=>String(v).trim()!=="")&&data.kind!=="csv") add(bad,"Row has more values than there are columns",hi+2+ri); });
+    // Nothing past the last column is ever dropped without saying so.
+    body.forEach((r,ri)=>{ if(r.length>W&&r.slice(W).some(v=>String(v).trim()!=="")) add(bad,"Row has more values than there are columns, so part of it would be lost",hi+2+ri,"Two rows are probably stuck together. Open the file in Notepad, put a line break where the second row starts, and check it again."); });
     const out=[], marks=[];   // marks[r][c] = "chg" | "err"
     let blanks=0;
     body.forEach((r,ri)=>{
