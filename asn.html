@@ -238,6 +238,11 @@ details.lay>.card{margin-top:12px}
       if(!window.XLSX) throw new Error("The Excel reader didn't load. Check your connection, or save the file as CSV.");
       const wb=XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:"array",cellDates:false,raw:false});
       const ws=wb.Sheets[wb.SheetNames[0]];
+      // Excel's "General" format only shows about 11 digits, so 4906212181.5 shows as 4906212182. Those cells are read
+      // as their real value instead, so nothing gets rounded. (Long IDs Excel already turned into 1.84E+19 stay as
+      // they show, so they're still caught as damaged; dates keep their date format.)
+      for(const k in ws){ const c=ws[k]; if(k[0]==="!"||!c||c.t!=="n") continue;
+        if((!c.z||c.z==="General")&&Math.abs(c.v)<1e15) c.w=String(c.v); }
       // Formatted text, the way Excel shows it, so a damaged ID looks damaged (1.84351E+19) instead of looking fine.
       const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:"",blankrows:true});
       // Excel dates come back as text in the cell's own format; real date numbers are also kept for the date column.
@@ -424,8 +429,9 @@ details.lay>.card{margin-top:12px}
     // Across all rows: doubled serials, PO numbers that don't agree.
     const seen=new Map();
     out.forEach(({line,o},i)=>{ const s=o[0]; if(!s) return; if(seen.has(s)){ add(bad,"Same Part Serial Number on more than one row, with different details",line,`For example ${s} (rows ${seen.get(s)} and ${line})`); marks[i][0]="err"; } else seen.set(s,line); });
+    // Only flagged, never changed: the tool puts columns in order and fixes formatting, it doesn't change what the data says.
     const poOff=out.filter(x=>x.o[4]&&x.o[12]&&x.o[4]!==x.o[12]);
-    if(poOff.length) add(bad,"Customer PO and PO Number don't match",poOff[0].line,`${poOff.length} row${poOff.length>1?"s":""}, for example “${poOff[0].o[4]}” vs “${poOff[0].o[12]}”. Check which one is right.`);
+    if(poOff.length) add(bad,"Customer PO and PO Number don't match",poOff[0].line,`${poOff.length.toLocaleString()} row${poOff.length>1?"s":""}, for example Customer PO “${poOff[0].o[4]}” vs PO Number “${poOff[0].o[12]}”. It's like that in the vendor's file. The tool doesn't change either one, so ask the vendor or fix it by hand.`);
     return {fixed,bad,out,marks,head:COLS.map(c=>c.h)};
   }
 
