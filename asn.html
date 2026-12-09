@@ -389,8 +389,8 @@ details.lay>.card{margin-top:12px}
         }else if(c.k==="line"){
           // Blank is allowed here.
         }else{
-          // Customer PO: the vendor's shipment number on the end (.1, .2, .3 …) comes off, so 4906212181.5 → 4906212181.
-          if(c.h==="Customer PO"){ const m=/^(\d+)\.\d$/.exec(v); if(m){ add(fixed,`Customer PO: took the .${v.split(".")[1]} off the end (${v} → ${m[1]})`,line); v=m[1]; mk[ci]="chg"; } }
+          // Customer PO and PO Number: the vendor's shipment number on the end (.1, .2, .3 …) comes off, so 4906212181.5 → 4906212181.
+          if(c.h==="Customer PO"||c.h==="PO Number"){ const m=/^(\d+)\.\d$/.exec(v); if(m){ add(fixed,`${c.h}: took the .${v.split(".")[1]} off the end (${v} → ${m[1]})`,line); v=m[1]; mk[ci]="chg"; } }
           if(!v&&j>=0&&["Description","Part Number","Customer PO","Customer Name","PO Number","Metronet Part Number"].includes(c.h)){ add(bad,`${c.h} is blank`,line); mk[ci]="err"; }
         }
         if(j<0&&c.k==="mac"){ v="N/A"; mk[ci]="chg"; }
