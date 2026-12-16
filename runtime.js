@@ -367,7 +367,7 @@
       return Object.keys(backup.docs).length;
     },
     // Company details (sites, addresses, names, weights...) imported from a settings file; {} until one is imported.
-    settings: () => clone(mem.get("settings/company") || {}),
+    settings: () => clone(mem.get("settings/company") || window.TOOLKIT_DEFAULT_SETTINGS || {}),
     async saveSettings(obj) { await makeDoc("settings/company").set(obj); },
     db, downloads, user,
   };

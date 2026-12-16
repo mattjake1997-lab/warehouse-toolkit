@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Warehouse Toolkit</title>
-<script src="runtime.js?v=202612091426"></script>
+<script src="runtime.js?v=202612160715"></script>
 <script>/* Changes with every update, so each tab loads its newest version instead of an old saved copy. */
-const BUILD="202612091426";</script>
+const BUILD="202612160715";</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
 /* Layout: a slim tab bar on top; each tool fills the rest of the screen in its own frame, kept open when you switch. */
@@ -41,6 +41,8 @@ header{background:var(--panel);border-bottom:1px solid var(--line);padding:0 16p
 nav{display:flex;gap:2px;overflow-x:auto;min-width:0;flex:1}
 nav button{font:600 13.5px var(--body);color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;padding:12px 9px 10px;cursor:pointer;white-space:nowrap}
 nav button:hover{color:var(--ink)}
+@media (max-width:1400px){nav button{font-size:12.5px;padding:12px 6px 10px}}
+@media (max-width:1240px){nav button{font-size:12px;padding:12px 4px 10px}}
 nav button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent-light)}
 nav button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 nav button:not([aria-selected="true"]):hover{border-bottom-color:#964dff}
@@ -80,6 +82,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
   </div>
 </header>
 <div class="banner" id="noSettings" hidden><span>Company settings aren’t loaded on this computer, so warehouses, carriers, BOL names, part weights and double-stack parts are blank.</span><label class="b" style="cursor:pointer;font:600 13px var(--body);background:#e8b84b;color:#1a1205;border-radius:7px;padding:7px 12px">Import settings file<input type="file" id="settingsFile2" accept=".json,application/json" hidden></label></div>
+<div class="banner" id="shareNudge" hidden><span>This toolkit is saving to this browser only. Pick the shared folder so everyone sees the same saved work.</span><button type="button" id="shareBtn">Pick the shared folder…</button></div>
 <div class="banner" id="reconnect" hidden><span id="reconnectMsg"></span><button type="button" id="reconnectBtn">Reconnect folder</button></div>
 <main id="main"></main>
 <script>
@@ -132,12 +135,15 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
       :folder?'<button type="button" id="pickBtn">Change folder…</button><button type="button" id="browserBtn">Use this browser instead</button>'
       :'<button type="button" class="pri" id="pickBtn">Save to a folder…</button>';
     $("reconnect").hidden=!st.needsPermission;
+    // The single-file toolkit (on the shared drive) is meant to share one folder; nudge until one is picked.
+    $("shareNudge").hidden=!(window.TOOLKIT_SINGLE&&R.folderSupported&&!folder);
     if(st.needsPermission)$("reconnectMsg").textContent="Your saved work is in the folder “"+st.label+"”. Your browser needs one click to open it again.";
   }
   paint(R.status()); R.onStatus(paint);
   $("dataBtn").addEventListener("click",()=>{const p=$("dataPanel");p.hidden=!p.hidden;$("dataBtn").setAttribute("aria-expanded",String(!p.hidden))});
   document.addEventListener("click",e=>{if(!e.target.closest(".data")){$("dataPanel").hidden=true;$("dataBtn").setAttribute("aria-expanded","false")}});
   $("reconnectBtn").addEventListener("click",async()=>{try{if(await R.reconnect())toast("Folder reconnected.");else toast("The folder wasn't opened. Click Reconnect and choose Allow.")}catch(e){toast("Couldn't open the folder: "+(e.message||e))}});
+  $("shareBtn").addEventListener("click",()=>{$("dataPanel").hidden=false;$("dataBtn").setAttribute("aria-expanded","true");const b=document.getElementById("pickBtn");if(b)b.click()});
   $("folderRow").addEventListener("click",async e=>{
     if(e.target.id==="browserBtn"){if(!confirm("Save to this browser instead? The files stay in the folder; this browser's own saved data is used from now on."))return;await R.useBrowser();location.reload();return}
     if(e.target.id!=="pickBtn")return;

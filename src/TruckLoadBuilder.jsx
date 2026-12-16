@@ -118,6 +118,9 @@ function parseAvailabilityWorkbook(workbook) {
       const old = JSON.parse(localStorage.getItem(PQ_KEY) || "{}");
       localStorage.setItem(PQ_KEY, JSON.stringify({ ...old, ...learned }));
     } catch { /* not kept after reload */ }
+    // ...and in the shared saved data, so everyone's totals lists use them.
+    (async () => { try { const db = window.toolkitUse && (await window.toolkitUse("db")); if (!db) return;
+      const cur = await db.doc("learned/palletQty").get(); await db.doc("learned/palletQty").set({ ...(cur.exists ? cur.data() : {}), ...learned }); } catch { /* this computer only */ } })();
     byItem.kind = "pallets";
     byItem.learned = Array.from(perItem.keys()).filter((k) => !k.includes("|")).length;
   } else {
@@ -476,24 +479,49 @@ export default function TruckLoadBuilder() {
   const [selectedSignature, setSelectedSignature] = useState(DEFAULT_SIGNATURE_NAMES[0] || "");
   const [newSignatureName, setNewSignatureName] = useState("");
 
-  const [loadHistory, setLoadHistory] = useState(() => {
-    try {
-      const saved = localStorage.getItem("truckLoadBuilder.loadHistory");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Load history is shared: each BOL is its own saved record ("loads/<id>"), so when the toolkit saves to the shared
+  // drive everyone sees the same BOLs, and today's BOLs made by anyone count as already ordered.
+  // Older history kept only in this browser is moved over once.
+  const LH_KEY = "truckLoadBuilder.loadHistory";
+  const loadId = (r) => `${r.bolNumber || "bol"}_${r.timestamp || r.date || ""}`.replace(/[^A-Za-z0-9_\-.~:@+]/g, "-");
+  const readLocalHistory = () => { try { return JSON.parse(localStorage.getItem(LH_KEY) || "[]"); } catch { return []; } };
+  const [loadHistory, setLoadHistory] = useState(readLocalHistory);
+  const [sharedDb, setSharedDb] = useState(null);
+  useEffect(() => {
+    let off = null, alive = true;
+    (async () => {
+      try {
+        const db = window.toolkitUse && (await window.toolkitUse("db"));
+        if (!db || !alive) return;
+        setSharedDb(db);
+        const local = readLocalHistory();
+        if (local.length && !localStorage.getItem(LH_KEY + ".moved")) {
+          for (const r of local) await db.collection("loads").doc(loadId(r)).set(r);
+          try { localStorage.setItem(LH_KEY + ".moved", "1"); } catch { /* moved again next time; same ids, no copies */ }
+        }
+        off = db.collection("loads").onSnapshot((snap) => {
+          const rows = snap.docs.map((d) => ({ ...d.data(), _id: d.id }));
+          rows.sort((a, b) => String(b.timestamp || b.date).localeCompare(String(a.timestamp || a.date)));
+          setLoadHistory(rows.slice(0, 300));
+        }, () => {});
+        // Pallet sizes learned from pallet lists are shared too.
+        const pq = await db.doc("learned/palletQty").get();
+        if (pq.exists) { try { const old = JSON.parse(localStorage.getItem(PQ_KEY) || "{}"); localStorage.setItem(PQ_KEY, JSON.stringify({ ...pq.data(), ...old })); } catch { /* kept for this visit only */ } }
+      } catch { /* this browser only */ }
+    })();
+    return () => { alive = false; if (off) off(); };
+  }, []);
 
   const saveHistory = (updated) => {
     try {
-      localStorage.setItem("truckLoadBuilder.loadHistory", JSON.stringify(updated));
+      localStorage.setItem(LH_KEY, JSON.stringify(updated));
     } catch {
       // localStorage unavailable — history just won't persist across reloads
     }
   };
 
   const logFinalizedLoad = (record) => {
+    if (sharedDb) { sharedDb.collection("loads").doc(loadId(record)).set(record).catch(() => {}); return; }
     setLoadHistory((prev) => {
       const updated = [record, ...prev].slice(0, 200); // keep the log from growing forever
       saveHistory(updated);
@@ -508,6 +536,7 @@ export default function TruckLoadBuilder() {
       `Release BOL ${record.bolNumber} (${record.warehouse}, ${record.totalSkids} skids)? Its skids go back into the needs list and ${record.warehouse}'s available count.`
     );
     if (!ok) return;
+    if (sharedDb) { sharedDb.doc(`loads/${record._id || loadId(record)}`).delete().catch(() => {}); return; }
     setLoadHistory((prev) => {
       const updated = prev.filter((h) => h !== record);
       saveHistory(updated);

@@ -3,3 +3,5 @@
 *backup*.json
 node_modules/
 *-app.css
+dist/
+*.single.html
