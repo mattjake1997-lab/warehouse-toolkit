@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Warehouse Toolkit</title>
-<script src="runtime.js?v=202612160715"></script>
+<script src="runtime.js?v=202612170822"></script>
 <script>/* Changes with every update, so each tab loads its newest version instead of an old saved copy. */
-const BUILD="202612160715";</script>
+const BUILD="202612170822";</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
 /* Layout: a slim tab bar on top; each tool fills the rest of the screen in its own frame, kept open when you switch. */
@@ -113,8 +113,8 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
   window.addEventListener("message",async e=>{
     const d=e.data; if(!d||d.type!=="toolkit-save") return;
     if(!Object.values(frames).some(f=>f.contentWindow===e.source)) return; // only the toolkit's own tabs
-    if(location.origin&&location.origin!=="null"&&e.origin!==location.origin) return;
-    const reply=r=>{ try{ e.source.postMessage(Object.assign({type:"toolkit-saved",id:d.id},r),(location.origin&&location.origin!=="null")?location.origin:"*"); }catch(err){} };
+    if(/^https?:/.test(location.origin||"")&&e.origin!==location.origin) return; // opened as a file: there's no web origin to check
+    const reply=r=>{ try{ e.source.postMessage(Object.assign({type:"toolkit-saved",id:d.id},r),/^https?:/.test(location.origin||"")?location.origin:"*"); }catch(err){} };
     const dl=await dlP;
     if(!dl) return reply({ok:false,code:"unavailable",message:"Saving files isn't available in this view"});
     try{ const r=await dl.save({filename:d.filename,data:d.data}); reply({ok:true,status:r&&r.status}); }

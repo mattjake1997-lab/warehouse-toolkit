@@ -9,7 +9,7 @@ try{if(inTab&&window.parent.claude&&window.parent.claude.use)top=window.parent.c
 window.toolkitSave=function(filename,data){return new Promise(function(res,rej){
   var id=Math.random().toString(36).slice(2);
   function h(e){var d=e.data;if(e.source===window.parent&&d&&d.type==="toolkit-saved"&&d.id===id){removeEventListener("message",h);d.ok?res({status:d.status||"saved"}):rej({code:d.code||"unavailable",message:d.message||""})}}
-  addEventListener("message",h);window.parent.postMessage({type:"toolkit-save",id:id,filename:filename,data:data},(location.origin&&location.origin!=="null")?location.origin:"*");});};
+  addEventListener("message",h);window.parent.postMessage({type:"toolkit-save",id:id,filename:filename,data:data},/^https?:/.test(location.origin||"")?location.origin:"*");});};
 window.toolkitUse=function(name){
   if(inTab&&name==="downloads") return Promise.resolve({save:function(o){return window.toolkitSave(o.filename,o.data)}});
   var c=top||(window.claude&&window.claude.use?window.claude:null);
